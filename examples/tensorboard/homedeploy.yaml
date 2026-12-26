@@ -1,0 +1,6 @@
+name: tensorboard
+image: homedeploy-tensorboard:local
+port: 6006
+data: true
+memory_mb: 384
+access: local
