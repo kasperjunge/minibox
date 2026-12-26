@@ -20,6 +20,7 @@ from .. import (
     starters,
 )
 from ..config import MANIFEST, NAME, App, default_manifest
+from ..targets import Destination
 from .common import APPS, START, Json, Target, emit, err, errors, out
 
 
@@ -104,6 +105,7 @@ def deploy(
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Check the plan without deploying.")
     ] = False,
+    expected_engine: Annotated[str | None, typer.Option(hidden=True)] = None,
     receive: Annotated[bool, typer.Option("--receive", hidden=True)] = False,
     target: Target = None,
     json_output: Json = False,
@@ -112,25 +114,14 @@ def deploy(
     with errors(json_output):
         if not json_output and not dry_run:
             err.print("Checking images and starting the app…", style="dim")
-        if target is not None:
-            if receive or (data and not data.is_absolute()):
-                raise ValueError("Remote --data must be an absolute directory on the server.")
-            flags = []
-            if share:
-                flags.append("--share")
-            for flag, value in (("data", data), ("publish", publish), ("protect", protect)):
-                if value is not None:
-                    flags.append(f"--{flag}={value}")
-            payload = bundle.pack(manifest).payload
-            args = ["deploy", "--receive", *flags]
-            row = remote.call(target, *args, "--dry-run", payload=payload)
-            if not isinstance(row, dict) or row.get("status") != "planned":
-                raise RuntimeError("The server did not return a deployment plan.")
-            if not dry_run:
-                row = remote.call(target, *args, payload=payload)
-        elif receive:
+        if expected_engine is not None and not receive:
+            raise ValueError("Engine verification is only for incoming deployments.")
+        if receive:
+            if target is not None:
+                raise ValueError("Cannot forward an incoming deployment.")
             row = runtime.receive(
                 bundle.read(sys.stdin.buffer),
+                expected_engine=expected_engine,
                 data=data,
                 publish=publish,
                 share=share,
@@ -138,8 +129,7 @@ def deploy(
                 protect=protect,
             )
         else:
-            with runtime.lock():
-                row = runtime.deploy(manifest, data, publish, share, dry_run, protect)
+            row = Destination(target).deploy(manifest, data, publish, share, dry_run, protect)
         message = (
             f"{row['name']}  {row['status']}  ·  {row['access']}  ·  {row['budget_mb']} MiB limit\n"
             f"{row['url']}"
@@ -169,8 +159,8 @@ def verify_site(row: dict, target: str | None) -> str:
     return reachability.describe(row["verification"], row["access"], retry)
 
 
-def running_app(name: str, target: str | None) -> dict:
-    rows = remote.call(target, "list") if target is not None else runtime.listing()
+def running_app(name: str, destination: Destination) -> dict:
+    rows = destination.inventory()
     row = next((r for r in rows if r["name"] == name), None)
     if not row:
         raise ValueError(f"No deployment named {name}. Run minibox status.")
@@ -182,7 +172,7 @@ def running_app(name: str, target: str | None) -> dict:
 def verify(name: str, target: Target = None, json_output: Json = False):
     """Recheck a Cloudflare deployment from this computer without redeploying."""
     with errors(json_output):
-        row = running_app(name, target)
+        row = running_app(name, Destination(target))
         if row["access"] not in ("public", "protected"):
             raise ValueError("Choose a public or protected deployment from 'minibox status'.")
         message = verify_site(row, target)
@@ -267,12 +257,7 @@ def list_apps(
 ):
     """Show deployments, container status and memory limits including gateways."""
     with errors(json_output):
-        if target is not None:
-            rows = remote.call(target, "list", *(["--stats"] if stats else []))
-            capacity = None
-        else:
-            capacity = docker.capacity()
-            rows = runtime.listing(stats)
+        rows, capacity = Destination(target).list_apps(stats)
         if json_output:
             typer.echo(json.dumps(rows))
             return
@@ -314,22 +299,8 @@ def logs(
 ):
     """Read recent logs without following them."""
     with errors(json_output):
-        if target is not None:
-            flags = ["--gateway"] if gateway else []
-            row = remote.call(target, "logs", f"--lines={lines}", *flags, "--", name)
-            emit(row, json_output, "\n".join(row["lines"]) or "No logs yet.")
-            return
-        docker.capacity()
-        result = runtime.compose(
-            runtime.state(name),
-            "logs",
-            "--no-color",
-            "--no-log-prefix",
-            "--tail",
-            str(lines),
-            "gateway" if gateway else "app",
-        )
-        emit({"name": name, "lines": result.splitlines()}, json_output, result or "No logs yet.")
+        row = Destination(target).logs(name, lines, gateway)
+        emit(row, json_output, "\n".join(row["lines"]) or "No logs yet.")
 
 
 def stop(name: str, json_output: Json = False):
@@ -363,7 +334,7 @@ def tunnel_app(
 
     with errors(json_output):
         alias = remote.ssh_alias(target)
-        destination = tunnel.destination(target, name)
+        destination = tunnel.destination(alias, name)
         report = {"name": name, "server": target, "remote_port": destination}
         if dry_run:
             emit(

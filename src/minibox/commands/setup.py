@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 import typer
 import yaml
 
-from .. import remote
+from ..targets import Destination
 from .common import START, Json, Personal, Target, emit, errors, out
 
 
@@ -111,18 +111,7 @@ def setup(
             with nullcontext(sys.stdin) if str(plan) == "-" else plan.open() as stream:
                 raw = stream.read(16385)
             chosen = checklist.parse(raw)
-        if target is None:
-            report = checklist.collect(profile, chosen, dry_run=dry_run)
-        else:
-            flags = [f"--{profile}"] if profile else []
-            payload = b""
-            if dry_run:
-                flags.append("--dry-run")
-            if chosen:
-                flags.append("--plan=-")
-                payload = yaml.safe_dump(chosen.model_dump(), sort_keys=False).encode()
-            report = remote.call(target, "setup", *flags, payload=payload)
-            report["server"] = target
+        report = Destination(target).setup(profile, chosen, dry_run)
         message = checklist.summary(report, action == "next")
         if target is not None:
             message = f"Server {target} · instructions run on the host\n{message}"

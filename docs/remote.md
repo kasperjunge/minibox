@@ -34,7 +34,7 @@ From an app directory, preview and deploy. Omitting `--server` runs locally.
 ```sh
 minibox deploy --server home --dry-run --json
 minibox deploy --server home
-minibox status --server home --stats
+minibox status --server home
 minibox logs hello --server home
 minibox check hello --manual --server home
 ```
@@ -44,6 +44,11 @@ sites snapshot `public/` (24 MiB, 2048 files). Redeploy to update. Image apps
 use the Mac's Docker images or registry pulls. Build local tags on the Mac.
 An absolute `--data` directory refers to the Mac. No data directory is uploaded.
 Remote deployments with the same app name replace one another on that server.
+
+Each remote deploy previews the same files before applying. Minibox checks
+the saved SSH alias and Docker engine against that preview. If either changes,
+check the destination and retry. Older versions can still preview. Update
+both machines before deploying if engine verification is unavailable.
 
 ## Open a local app on your laptop
 

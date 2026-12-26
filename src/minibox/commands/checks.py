@@ -4,7 +4,7 @@ from typing import Annotated
 
 import typer
 
-from .. import remote, runtime
+from ..targets import Destination
 from . import host
 from .apps import running_app, verify_site
 from .common import Json, Personal, Target, emit, errors
@@ -89,18 +89,12 @@ def check(
         if manual:
             return host.server_test(name, target, project, passed, begin_reboot, reset, json_output)
 
-        row = running_app(name, target)
+        destination = Destination(target)
+        row = running_app(name, destination)
         if row["access"] in ("public", "protected"):
             message = verify_site(row, target)
         else:
-            if target is not None:
-                result = remote.call(
-                    target, "server", "test", f"--project={row['project']}", "--", name
-                )
-                healthy = result["http"] == "passed"
-            else:
-                healthy = runtime.health(row) == "running"
-            if not healthy:
+            if not destination.gateway_healthy(row):
                 raise RuntimeError(f"{name} failed its local gateway check.")
             row["http"] = "passed"
             message = "Loopback HTTP passed."

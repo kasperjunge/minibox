@@ -159,10 +159,10 @@ def plan(
     return app, source, row
 
 
-def receive(payload: bytes, **options) -> dict:
+def receive(payload: bytes, *, expected_engine: str | None = None, **options) -> dict:
     with TemporaryDirectory() as tmp, lock():
         manifest = bundle.unpack(payload, Path(tmp))
-        return deploy(manifest, remote=True, **options)
+        return deploy(manifest, remote=True, expected_engine=expected_engine, **options)
 
 
 def deploy(
@@ -174,6 +174,7 @@ def deploy(
     protect: str | None = None,
     *,
     remote: bool = False,
+    expected_engine: str | None = None,
     rollback: bool = False,
     expected_app: App | None = None,
 ) -> dict:
@@ -189,6 +190,8 @@ def deploy(
     tunnel = ROOT / "tunnels" / app.domain if app.domain else None
     model = render(app, source, row["local_port"], tunnel)
     if dry_run:
+        if remote:
+            row["engine"] = docker.engine_id()
         return {
             **row,
             "status": "planned",
@@ -208,10 +211,23 @@ def deploy(
     }[app.access]
     if (publish, protect, share) != required[:3]:
         raise ValueError(f"This {app.access} deployment requires {required[3]}.")
+    if remote:
+        if not expected_engine:
+            raise RuntimeError(
+                "Update the Minibox client to verify the Docker engine before deployment."
+            )
+        row["engine"] = expected_engine
+        if docker.engine_id() != expected_engine:
+            raise RuntimeError(
+                "Docker engine changed after preview. Check the destination and retry."
+            )
     for image in {CURL, *(s["image"] for s in model["services"].values())}:
         docker.ensure_image(image)
+    if remote:
+        check_engine(row)
+    else:
+        row["engine"] = docker.engine_id()
     discard_pending(app.name)
-    row["engine"] = docker.engine_id()
     row["project"] = f"hd-{app.name}-{uuid4().hex[:8]}"
     work = project_dir(row)
     work.mkdir(mode=0o700, parents=True)

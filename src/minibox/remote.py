@@ -86,8 +86,8 @@ def shell(alias: str) -> None:
         raise RuntimeError("OpenSSH is missing. Check that ssh is on your PATH.") from exc
 
 
-def call(name: str, *args: str, payload: bytes = b""):
-    alias = ssh_alias(name)
+def call(alias: str, *args: str, payload: bytes = b""):
+    """Run on an already resolved SSH alias."""
     command = 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" '
     if lima.active.get():
         args = ("lima", *(args[1:] if args[0] == "server" else args))
@@ -109,13 +109,19 @@ def call(name: str, *args: str, payload: bytes = b""):
         result = json.loads(proc.stdout)
     except ValueError as exc:
         raise RuntimeError("Check the remote minibox version and noninteractive PATH.") from exc
+    operation = args[depth - 1]
+    if not proc.returncode and operation == "list":
+        if isinstance(result, list) and all(isinstance(row, dict) for row in result):
+            return result
+        raise RuntimeError("Invalid remote inventory. Check the remote minibox version.")
+    if not isinstance(result, dict) or not result:
+        raise RuntimeError("Invalid remote response. Check the remote minibox version.")
     if proc.returncode == 1:
-        command = args[depth - 1]
-        if command == "recovery" and result.get("status") == "incomplete":
+        if operation == "recovery" and result.get("status") == "incomplete":
             return result
-        if command == "monitor" and result.get("issues"):
+        if operation == "monitor" and result.get("issues"):
             return result
-        if command == "checkup" and result.get("status") == "issues":
+        if operation == "checkup" and result.get("status") == "issues":
             return result
     if proc.returncode:
         raise RuntimeError(result.get("error", "Remote command failed."))

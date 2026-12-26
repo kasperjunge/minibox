@@ -13,17 +13,17 @@ from . import remote, runtime
 from .config import NAME
 
 
-def destination(target: str, name: str) -> int:
+def destination(alias: str, name: str) -> int:
     if not re.fullmatch(NAME, name):
         raise ValueError("Invalid app name.")
-    rows = remote.call(target, "list")
+    rows = remote.call(alias, "list")
     row = next((item for item in rows if item["name"] == name), None)
     if row is None:
-        raise ValueError(f"No deployment named {name} on {target}.")
+        raise ValueError(f"No deployment named {name} on {alias}.")
     if row["access"] != "local":
         raise ValueError("Only local apps support tunnels. Use the existing shared URL.")
     if row["status"] != "running":
-        raise RuntimeError(f"{name} is not running on {target}.")
+        raise RuntimeError(f"{name} is not running on {alias}.")
     port = row.get("local_port")
     if (
         not isinstance(port, int)

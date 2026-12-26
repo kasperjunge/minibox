@@ -13,17 +13,14 @@ from rich.live import Live
 from rich.text import Text
 
 from .. import (
-    acceptance,
     docker,
-    lima,
-    maintenance,
-    reboot,
     recovery,
     remote,
     runtime,
     schedule,
     server,
 )
+from ..targets import Destination
 from .common import (
     ADVANCED,
     HOST,
@@ -92,15 +89,7 @@ def checkup(personal: Personal = False, target: Target = None, json_output: Json
     from .. import checkup as health
 
     with errors(json_output):
-        if target is None:
-            from .. import checklist
-
-            if not personal and not lima.active.get():
-                personal = checklist.preferences(checklist.saved_state()).profile == "personal"
-            report = health.collect(personal)
-        else:
-            report = remote.call(target, "checkup", *(["--personal"] if personal else []))
-            report["server"] = target
+        report = Destination(target).check(personal)
         prefix = f"Server {target}\n" if target else ""
         emit(report, json_output, prefix + health.summary(report))
     if report["issues"]:
@@ -143,18 +132,6 @@ def server_summary(report: dict) -> str:
     return "\n".join(lines)
 
 
-def status_snapshot(target: str | None) -> dict:
-    if target is not None:
-        report = remote.call(target, "server", "status")
-        # Older hosts return resource summaries without URLs.
-        if any("url" not in app for app in report["apps"]):
-            urls = {row["name"]: row["url"] for row in remote.call(target, "list")}
-            for app in report["apps"]:
-                app["url"] = urls.get(app["name"])
-        return dict(report, server=target)
-    return server.observe_host(stats=True).overview(include_urls=True)
-
-
 @server_app.command("status", hidden=True)
 def server_status(
     target: Target = None,
@@ -166,8 +143,9 @@ def server_status(
 ):
     """Show host resources, managed apps and URLs. JSON and pipes return one sample."""
     with errors(json_output):
+        destination = Destination(target)
         prefix = f"Server {target} (loopback URLs open there)\n" if target else ""
-        report = status_snapshot(target)
+        report = destination.status()
         if not watch or json_output or not out.is_terminal or out.is_dumb_terminal:
             emit(report, json_output, prefix + server_summary(report))
             return
@@ -178,7 +156,7 @@ def server_status(
                         Text(prefix + server_summary(report) + "\nCtrl+C to exit"), refresh=True
                     )
                     time.sleep(3)
-                    report = status_snapshot(target)
+                    report = destination.status()
         except KeyboardInterrupt:
             return
 
@@ -187,11 +165,7 @@ def server_status(
 def server_doctor(personal: Personal = False, target: Target = None, json_output: Json = False):
     """Inspect host readiness without changing settings."""
     with errors(json_output):
-        report = (
-            remote.call(target, "server", "doctor", *(["--personal"] if personal else []))
-            if target is not None
-            else server.diagnose(personal)
-        )
+        report = Destination(target).diagnose(personal)
         emit(report, json_output, server_summary(report))
 
 
@@ -342,17 +316,7 @@ def server_test(
     with errors(json_output):
         if sum((reset, passed is not None, begin_reboot)) > 1:
             raise ValueError("Choose one of --reset, --begin-reboot or --pass.")
-        if target is not None:
-            flags = ["--reset"] if reset else []
-            if project is not None:
-                flags.append(f"--project={project}")
-            if begin_reboot:
-                flags.append("--begin-reboot")
-            if passed is not None:
-                flags.append(f"--pass={passed}")
-            report = remote.call(target, "server", "test", *flags, "--", name)
-        else:
-            report = acceptance.check(name, passed, reset, begin_reboot, project)
+        report = Destination(target).manual(name, project, passed, begin_reboot, reset)
         lines = [
             f"{name} · {report['status']} · {report['url']}",
             f"Loopback HTTP: {report['http']} · manual checks",
@@ -383,19 +347,7 @@ def server_monitor(
 ):
     """Run once. Exit nonzero on any issue."""
     with errors(json_output):
-        if target is not None:
-            flags = [
-                f"--min-free-gib={min_free}",
-                *(f"--require={name}" for name in required or []),
-            ]
-            if no_public:
-                flags.append("--no-public")
-            if heartbeat:
-                flags.append("--heartbeat")
-            report = remote.call(target, "server", "monitor", *flags)
-            report["server"] = target
-        else:
-            report = maintenance.monitor(min_free, no_public, heartbeat, required or [])
+        report = Destination(target).monitor(min_free, no_public, heartbeat, required or [])
         lines = [f"Disk free {report['free_gib']} GiB"]
         lines.extend(f"{r['name']}  {r['access']}  {r['status']}" for r in report["apps"])
         lines.extend(report["issues"] or ["Checks passed"])
@@ -410,11 +362,7 @@ def server_monitor(
 def server_audit(json_output: Json = False, target: Target = None):
     """Review host access and credential permissions without changing them."""
     with errors(json_output):
-        if target is not None:
-            report = remote.call(target, "server", "audit")
-            report["server"] = target
-        else:
-            report = maintenance.audit()
+        report = Destination(target).audit()
         lines = [
             f"Firewall {report['firewall']} · Remote Login {report['remote_login']}",
             f"{report['permission_warnings']} permission warnings across {report['paths_checked']} paths",
@@ -471,11 +419,7 @@ def server_recovery(
 ):
     """Inspect startup dependencies and verify managed deployments across a reboot."""
     with errors(json_output):
-        if target is not None:
-            flags = ["--apply"] if apply else []
-            report = remote.call(target, "server", "recovery", *flags, "--", action)
-        else:
-            report = reboot.report(action, apply)
+        report = Destination(target).recovery(action, apply)
 
         def setting(value):
             return "unknown" if value is None else "on" if value else "off"

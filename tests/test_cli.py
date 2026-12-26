@@ -619,3 +619,120 @@ def test_monitoring_and_security_checks(ssh, monkeypatch):
     ping.assert_not_called()
     assert cli(*args, "--heartbeat")["heartbeat_sent"]
     ping.assert_called_once()
+
+
+def test_remote_deploy_rejects_changed_alias(ssh, monkeypatch):
+    cli("init", "hello")
+    monkeypatch.setattr("minibox.remote.ssh_alias", Mock(side_effect=["mini", "other"]))
+    result = cli("deploy", "--server", "home", fail=True)
+    assert "destination changed" in result["error"]
+    assert ssh.call_count == 1
+    docker.ensure_image.assert_not_called()
+    assert runtime.states() == []
+
+
+def test_remote_deploy_rejects_changed_engine(ssh, monkeypatch):
+    cli("init", "hello")
+    monkeypatch.setattr(docker, "engine_id", Mock(side_effect=["first", "second"]))
+    result = cli("deploy", "--server", "home", fail=True)
+    assert "engine changed" in result["error"]
+    assert ssh.call_count == 2
+    assert "--expected-engine=first" in ssh.call_args.args[0][-1]
+    docker.ensure_image.assert_not_called()
+    docker.compose.assert_not_called()
+    assert runtime.states() == []
+
+
+def test_remote_engine_switch_during_image_pull(ssh, monkeypatch):
+    cli("init", "hello")
+    monkeypatch.setattr(docker, "engine_id", Mock(side_effect=["first", "first", "second"]))
+    discard = Mock()
+    monkeypatch.setattr(runtime, "discard_pending", discard)
+    assert "engine changed" in cli("deploy", "--server", "home", fail=True)["error"]
+    assert docker.ensure_image.called
+    discard.assert_not_called()
+    docker.compose.assert_not_called()
+    assert runtime.states() == []
+
+
+def test_legacy_client_can_preview_but_cannot_apply_without_engine():
+    from minibox import bundle
+
+    cli("init", "hello")
+    payload = bundle.pack(manifest).payload
+    args = ["deploy", "--receive", "--json"]
+    plan = runner.invoke(app, [*args, "--dry-run"], input=payload)
+    assert json.loads(plan.stdout)["status"] == "planned"
+    result = runner.invoke(app, args, input=payload)
+    assert result.exit_code == 1
+    assert "Update the Minibox client" in json.loads(result.stdout)["error"]
+    docker.ensure_image.assert_not_called()
+    assert runtime.states() == []
+
+
+def test_legacy_server_deploy_preview_only(ssh):
+    cli("init", "hello")
+    args = ("deploy", "--server", "home")
+    dispatch = ssh.side_effect
+
+    def legacy(args, **kwargs):
+        assert "--dry-run" in args[-1]
+        response = dispatch(args, **kwargs)
+        plan = json.loads(response.stdout)
+        del plan["engine"]
+        response.stdout = json.dumps(plan).encode()
+        return response
+
+    ssh.side_effect = legacy
+    assert cli(*args, "--dry-run")["status"] == "planned"
+    assert "Update Minibox on the server" in cli(*args, fail=True)["error"]
+    assert ssh.call_count == 2
+    assert runtime.states() == []
+
+
+def test_old_server_status_matches_local_snapshot(ssh, monkeypatch):
+    monkeypatch.setattr("minibox.server.read", lambda *args: "")
+    cli("init", "hello")
+    row = cli("deploy")
+    docker.run.side_effect = None
+    docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
+    local = cli("status")
+    old = json.loads(json.dumps(local))
+    del old["apps"][0]["url"]
+    ssh.side_effect = [
+        Mock(returncode=0, stdout=json.dumps(old)),
+        Mock(returncode=0, stdout=json.dumps([row])),
+    ]
+    assert cli("status", "--server", "home") == {**local, "server": "home"}
+    assert ssh.call_args.args[0][-1].endswith("minibox list --json")
+
+
+@pytest.mark.parametrize(
+    "reply", [b"invalid", b"[]", b"{}", b'{"name":"other","status":"planned"}']
+)
+def test_invalid_remote_plan_never_applies(ssh, reply):
+    cli("init", "hello")
+    ssh.side_effect = None
+    ssh.return_value = Mock(returncode=0, stdout=reply)
+    assert "error" in cli("deploy", "--server", "home", fail=True)
+    assert ssh.call_count == 1
+    docker.ensure_image.assert_not_called()
+    assert runtime.states() == []
+
+
+def test_ssh_failure_after_preview_never_retries_locally(ssh):
+    import subprocess
+
+    cli("init", "hello")
+    dispatch = ssh.side_effect
+
+    def disconnected(args, **kwargs):
+        if "--dry-run" in args[-1]:
+            return dispatch(args, **kwargs)
+        raise subprocess.TimeoutExpired(args, 600)
+
+    ssh.side_effect = disconnected
+    assert "SSH timed out" in cli("deploy", "--server", "home", fail=True)["error"]
+    assert ssh.call_count == 2
+    docker.ensure_image.assert_not_called()
+    assert runtime.states() == []
