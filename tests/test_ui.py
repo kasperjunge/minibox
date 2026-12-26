@@ -12,8 +12,8 @@ from minibox.cli import app
 
 
 @pytest.fixture
-def request_ui():
-    with ui.create_server() as http:
+def request_ui(request):
+    with ui.create_server(logs=getattr(request, "param", False)) as http:
         assert http.server_address[0] == "127.0.0.1"
         path = urlsplit(http.url).path
         thread = threading.Thread(target=http.serve_forever, kwargs={"poll_interval": 0.02})
@@ -94,4 +94,65 @@ def test_launch(monkeypatch, options, launch):
     serve = Mock(return_value=None)
     monkeypatch.setattr(ui, "serve", serve)
     assert CliRunner().invoke(app, ["ui", *options]).exit_code == 0
-    serve.assert_called_once_with(launch)
+    serve.assert_called_once_with(launch, logs=False)
+
+
+def test_logs_disabled_by_default(request_ui, monkeypatch):
+    logs = Mock(side_effect=AssertionError)
+    monkeypatch.setattr(ui.Destination, "logs", logs)
+    monkeypatch.setattr(ui, "snapshot", lambda: {"apps": [{"name": "demo", "access": "local"}]})
+    assert "logs_enabled" not in json.loads(request_ui("snapshot")[1])
+    assert request_ui("logs/demo/app", headers={"X-Minibox-Logs": "summary"})[0].status == 404
+    logs.assert_not_called()
+
+
+@pytest.mark.parametrize("request_ui", [True], indirect=True)
+def test_logs_scoped_and_redacted(request_ui, monkeypatch):
+    lines = ["info"] * 40 + [
+        "ERROR private message",
+        'GET /private HTTP/1.1" 503',
+        "private message",
+    ]
+    logs = Mock(return_value={"lines": lines})
+    monkeypatch.setattr(ui.Destination, "logs", logs)
+    monkeypatch.setattr(
+        ui,
+        "snapshot",
+        lambda: {
+            "apps": [{"name": "demo", "access": "local"}, {"name": "other", "access": "external"}]
+        },
+    )
+    header = {"X-Minibox-Logs": "summary"}
+    assert request_ui("logs/demo/app", headers=header)[0].status == 404
+    assert json.loads(request_ui("snapshot")[1])["logs_enabled"]
+    assert request_ui("logs/demo/app")[0].status == 404
+    for route in [
+        "logs/missing/app",
+        "logs/other/gateway",
+        "logs/demo/app?lines=100",
+        "logs/../gateway",
+    ]:
+        assert request_ui(route, headers=header)[0].status == 404
+    logs.assert_not_called()
+    response, body = request_ui("logs/demo/gateway", headers=header)
+    assert response.status == 200 and b"private" not in body
+    assert json.loads(body) == {
+        "lines": 30,
+        "events": [
+            {"label": "Info", "count": 27},
+            {"label": "Error", "count": 1},
+            {"label": "HTTP 503", "count": 1},
+            {"label": "Unclassified", "count": 1},
+        ],
+    }
+    logs.assert_called_once_with("demo", 30, True)
+    logs.side_effect = RuntimeError("private message")
+    response, body = request_ui("logs/other/app", headers=header)
+    assert response.status == 503 and b"private" not in body
+
+
+def test_logs_flag(monkeypatch):
+    serve = Mock(return_value=None)
+    monkeypatch.setattr(ui, "serve", serve)
+    assert CliRunner().invoke(app, ["ui", "--logs", "--no-open"]).exit_code == 0
+    serve.assert_called_once_with(False, logs=True)

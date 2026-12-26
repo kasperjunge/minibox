@@ -34,10 +34,14 @@ function safeUrl(app) {
   }
 }
 
-function appRow(app) {
+function appRow(app, data) {
   const row = node("div", undefined, "row");
-  const identity = node("div", undefined, "app");
-  const name = node("b", app.name);
+  const identity = node("button", undefined, "app");
+  identity.type = "button";
+  identity.setAttribute("aria-label", "View details for " + app.name);
+  identity.setAttribute("aria-haspopup", "dialog");
+  identity.onclick = () => inspect(app, data);
+  const name = node("b", app.name + " ›");
   const linked = app.access === "external";
   name.append(node("span", linked ? "Compose · external" : app.access, "tag"));
   identity.append(node("span", app.name[0].toUpperCase(), "initial"), name);
@@ -115,7 +119,7 @@ function render(data) {
     ),
   );
   byId("count").textContent = n;
-  byId("apps").replaceChildren(...data.apps.map(appRow));
+  byId("apps").replaceChildren(...data.apps.map((app) => appRow(app, data)));
   if (!n)
     byId("apps").append(
       node(
@@ -168,3 +172,129 @@ async function refresh() {
 }
 byId("refresh").onclick = refresh;
 refresh();
+
+const dialog = byId("inspector");
+const accessNotes = {
+  local: "Loopback only. Open this app on the hosting Mac.",
+  private: "Private via Tailscale. Verify access from an allowed device.",
+  public: "Public via Cloudflare. Check the URL from another network.",
+  protected:
+    "Cloudflare Access. Verify both signed-out denial and authorized access.",
+  external:
+    "Compose controls the routes. The health URL does not establish who can reach the app.",
+};
+let pending;
+byId("close").onclick = () => dialog.close();
+dialog.onclose = () => {
+  pending?.abort();
+  byId("events").replaceChildren();
+};
+
+function inspect(app, data) {
+  const linked = app.access === "external";
+  const tunnel = ["public", "protected"].includes(app.access);
+  const probe = tunnel
+    ? "Cloudflare tunnel"
+    : linked
+      ? "Compose endpoint"
+      : "Loopback HTTP";
+  const available = app.container_status === "running";
+  const healthy = app.status === "running";
+  const used =
+    app.used_mb == null ? "Usage unavailable" : app.used_mb + " MiB used";
+  const budget = !app.budget_mb
+    ? "no container limit"
+    : app.budget_mb +
+      (linked ? " MiB limit" : " MiB combined app and gateway limit");
+  byId("app-name").textContent = app.name;
+  byId("sample-time").textContent =
+    "Snapshot at " + new Date(data.checked_at * 1000).toLocaleTimeString();
+  const facts = byId("facts");
+  facts.replaceChildren();
+  function fact(label, text) {
+    facts.append(node("dt", label), node("dd", text));
+  }
+  fact(
+    "Managed by",
+    linked
+      ? "Docker Compose · Minibox monitors only"
+      : "Minibox · app and gateway",
+  );
+  fact("Access", accessNotes[app.access]);
+  const url = safeUrl(app);
+  if (url) fact(linked ? "Health URL" : "App URL", url.href);
+  fact("Memory", used + " · " + budget);
+  fact(
+    "Containers",
+    !data.docker_ready
+      ? "Unknown · check Docker Desktop"
+      : available
+        ? "Running"
+        : linked
+          ? "Unavailable or binding changed. Check docker compose ps."
+          : "App or gateway unavailable. Inspect both logs.",
+  );
+  fact(
+    probe,
+    !available
+      ? "Not checked"
+      : healthy
+        ? "Passed on the host"
+        : linked
+          ? "Failed. Verify the configured path returns HTTP 2xx."
+          : tunnel
+            ? "Failed. Inspect gateway logs for connection errors."
+            : "Failed. Verify the app listens on its configured port and responds at /.",
+  );
+  const sources = byId("sources");
+  sources.replaceChildren();
+  byId("log-hint").textContent = data.logs_enabled
+    ? "Last 30 lines by category, oldest first. Messages and request details stay hidden."
+    : "Start minibox ui --logs to enable on-demand summaries. For full output use minibox logs " +
+      app.name +
+      " in Terminal.";
+  if (data.logs_enabled) {
+    for (const source of linked ? ["app"] : ["app", "gateway"]) {
+      const button = node(
+        "button",
+        source === "app" ? "App logs" : "Gateway logs",
+      );
+      button.onclick = () => showLogs(app.name, source);
+      sources.append(button);
+    }
+  }
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+async function showLogs(name, source) {
+  pending?.abort();
+  const controller = new AbortController();
+  pending = controller;
+  const output = byId("events");
+  output.textContent = "Reading " + source + " logs…";
+  try {
+    const response = await fetch(
+      "logs/" + encodeURIComponent(name) + "/" + source,
+      {
+        headers: { "X-Minibox-Logs": "summary" },
+        signal: controller.signal,
+      },
+    );
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    if (controller.signal.aborted) return;
+    output.replaceChildren(
+      node("strong", source + " · " + result.lines + " lines"),
+    );
+    for (const event of result.events) {
+      output.append(
+        node("div", event.label + (event.count > 1 ? " × " + event.count : "")),
+      );
+    }
+  } catch {
+    if (!controller.signal.aborted)
+      output.textContent =
+        "Could not read logs. Check the deployment in Terminal.";
+  }
+}

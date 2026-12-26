@@ -113,6 +113,16 @@ It checks apps locally and refreshes resources and recommendations every
 30 seconds. Compose links open health endpoints. Public access still needs
 verification from another device.
 
+Select an app name to see who manages it, its access and memory limit,
+and whether the containers or the local health check failed. The details
+show a timestamped snapshot. Reopen them for the latest sample.
+
+Run `minibox ui --logs` to enable on-demand summaries. Choose app logs
+or, for native deployments, gateway logs. Each request classifies up to
+30 recent lines. Only categories, HTTP status codes and counts reach the
+browser. Unrecognized lines appear as unclassified. Use `minibox logs NAME`
+in Terminal when you need the original messages.
+
 The dashboard listens only on loopback. Keep the temporary URL private.
 Use `minibox ui --no-open` to print it, or `minibox ui --json` for one sample
 without starting a server. Press Ctrl+C in Terminal to stop the dashboard.

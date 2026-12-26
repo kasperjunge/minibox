@@ -86,5 +86,20 @@
         stop
       </footer>
     </main>
+    <dialog id="inspector" aria-labelledby="app-name">
+      <div class="dialog-head">
+        <div>
+          <div class="eyebrow">App details</div>
+          <h2 id="app-name"></h2>
+        </div>
+        <button id="close" autofocus>Close</button>
+      </div>
+      <p id="sample-time" class="note"></p>
+      <dl id="facts"></dl>
+      <h3>Recent logs</h3>
+      <p id="log-hint"></p>
+      <div id="sources"></div>
+      <div id="events" role="status"></div>
+    </dialog>
   </body>
 </html>

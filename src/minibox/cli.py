@@ -105,6 +105,9 @@ apps.register(app)
 
 @app.command("ui", rich_help_panel=HOST)
 def web_dashboard(
+    logs: Annotated[
+        bool, typer.Option("--logs", help="Allow on-demand summaries of recent log events.")
+    ] = False,
     no_open: Annotated[
         bool, typer.Option("--no-open", help="Print the local URL without opening a browser.")
     ] = False,
@@ -117,7 +120,7 @@ def web_dashboard(
         if json_output:
             typer.echo(json.dumps(ui.snapshot()))
         else:
-            ui.serve(not no_open)
+            ui.serve(not no_open, logs=logs)
 
 
 host.register(app)

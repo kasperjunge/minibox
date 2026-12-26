@@ -406,3 +406,89 @@ footer {
     font-size: 12px;
   }
 }
+
+button.app {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: none;
+  text-align: left;
+  font-size: 15px;
+}
+button.app:hover b {
+  color: #7042bc;
+}
+dialog {
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 18px;
+  width: min(580px, 94%);
+  max-height: 90dvh;
+  box-shadow: 5px 6px var(--ink);
+  padding: clamp(16px, 4vw, 30px);
+  overflow-wrap: anywhere;
+}
+dialog::backdrop {
+  background: #15142a70;
+}
+.dialog-head,
+#sources {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.dialog-head {
+  justify-content: space-between;
+}
+dialog h2,
+dialog h3 {
+  margin: 4px 0;
+}
+dialog .note {
+  margin: 0;
+}
+dialog .eyebrow {
+  color: #654891;
+}
+dl {
+  display: grid;
+  grid-template-columns: 28% 1fr;
+  background: white;
+  border: var(--line);
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 14px;
+  gap: 14px;
+}
+dt {
+  font-weight: 700;
+}
+dd {
+  margin: 0;
+}
+#log-hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+#sources:not(:empty) {
+  margin: 14px 0;
+}
+#events:not(:empty) {
+  background: var(--ink);
+  color: white;
+  padding: 14px;
+  border-radius: 10px;
+  font: 14px/1.6 monospace;
+}
+#events strong {
+  color: #ffdf9a;
+}
+@media (max-width: 480px) {
+  dl {
+    display: block;
+  }
+  dd + dt {
+    margin-top: 12px;
+  }
+}

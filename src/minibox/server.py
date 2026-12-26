@@ -94,6 +94,7 @@ def observe_docker(*, stats: bool = False, probe: bool = False) -> health.Docker
                 used_mb=row.get("used_mb"),
                 project=row.get("project"),
                 url=row.get("url"),
+                container_status=row.get("status", "unknown") if error is None else "unknown",
             )
         )
     return health.DockerState(capacity, tuple(apps), error)

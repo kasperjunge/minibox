@@ -19,6 +19,7 @@ class AppState:
     used_mb: float | None = None
     project: str | None = None
     url: str | None = None
+    container_status: str = "unknown"
 
     @property
     def running(self) -> bool:

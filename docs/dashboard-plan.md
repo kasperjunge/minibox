@@ -13,7 +13,7 @@ A public status page would be a separate product decision.
   loopback, show resources, apps, safe links, health and reviews, and refresh
   automatically. Support empty, degraded, offline and stale states. Bundle
   the page and Mochi with Python. Stop with Ctrl+C.
-- [ ] **2. App details.** Explain limits, access, runtime ownership and failed
+- [x] **2. App details.** Explain limits, access, runtime ownership and failed
   checks. Evaluate opt-in, bounded, redacted logs before exposing any output.
 - [ ] **3. Remote dashboard.** Open `minibox ui --server home` on the laptop
   over trusted SSH. Distinguish client and server loopback addresses.
@@ -40,3 +40,15 @@ snapshot errors. A temporary wheel installation displayed three healthy apps
 on a live Mac. Headless Chrome checked desktop and compact widths, with
 simulated failure, recovery, empty and Docker-offline responses. The server
 was stopped after testing. No deployment or sharing changes.
+
+## Iteration 2 verification
+
+The details view distinguishes a missing container or changed Compose binding
+from a failed probe. Log summaries require both `--logs` and a request from
+the app dialog. Only fixed categories, counts and HTTP status codes leave
+the Python process. Raw text remains available via the CLI.
+
+Offline tests cover failed probes, disabled logs, source selection, bounds
+and error redaction. Headless Chrome exercised a temporary wheel at desktop
+and phone widths against one native and two linked services. The temporary
+Tailscale demo stays on iteration 1 with no log endpoint.

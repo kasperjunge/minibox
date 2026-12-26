@@ -1,6 +1,7 @@
 """Ephemeral loopback dashboard with one read-only, scoped data endpoint."""
 
 import json
+import re
 import secrets
 import threading
 import time
@@ -9,6 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 
 from . import checklist, checkup, dashboard, maintenance, server
+from .config import NAME
+from .targets import Destination
 
 ASSETS = {
     "": "text/html; charset=utf-8",
@@ -23,6 +26,8 @@ def snapshot() -> dict:
     personal = checklist.preferences(checklist.saved_state()).profile == "personal"
     checks = checkup.evaluate(host, server.observe_startup(), maintenance.audit(), personal)
     report = host.overview(include_urls=True)
+    for row, app in zip(report["apps"], host.engine.apps, strict=True):
+        row["container_status"] = app.container_status
     # Docker failures may contain raw subprocess output. Send only the evaluated issue.
     report["docker_ready"] = host.engine.ready
     del report["docker_error"]
@@ -35,11 +40,49 @@ def snapshot() -> dict:
     }
 
 
-def create_server() -> ThreadingHTTPServer:
+# Only return fixed labels. Free-form log text can contain booking links,
+# headers and personal data that pattern-based secret filters cannot identify.
+EVENTS = {
+    "Out of memory": r"out of memory|oomkill",
+    "Connection refused": r"connection refused",
+    "Permission denied": r"permission denied",
+    "Timeout": r"timed? out|timeout",
+    "Error": r"\b(error|fatal|exception|panic)\b",
+    "Warning": r"\bwarn(ing)?\b",
+    "Info": r"\binfo\b",
+}
+HTTP_STATUS = re.compile(r'HTTP/[0-9.]+[" ]+([1-5][0-9]{2})\b', re.IGNORECASE)
+
+
+def log_summary(name: str, gateway: bool) -> dict:
+    lines = Destination(None).logs(name, 30, gateway)["lines"][-30:]
+    events = []
+    for line in lines:
+        sample = line[:2048]
+        if match := HTTP_STATUS.search(sample):
+            label = f"HTTP {match[1]}"
+        else:
+            label = next(
+                (
+                    title
+                    for title, pattern in EVENTS.items()
+                    if re.search(pattern, sample, re.IGNORECASE)
+                ),
+                "Unclassified",
+            )
+        if events and events[-1]["label"] == label:
+            events[-1]["count"] += 1
+        else:
+            events.append({"label": label, "count": 1})
+    return {"events": events, "lines": len(lines)}
+
+
+def create_server(*, logs: bool = False) -> ThreadingHTTPServer:
     prefix = f"/{secrets.token_urlsafe(24)}/"
     lock = threading.Lock()
     cached = None
     expires = 0
+    sources = set()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -60,7 +103,15 @@ def create_server() -> ThreadingHTTPServer:
                 with lock:
                     if time.monotonic() >= expires:
                         try:
-                            cached = json.dumps(snapshot(), allow_nan=False).encode()
+                            report = snapshot()
+                            if logs:
+                                report["logs_enabled"] = True
+                                sources.clear()
+                                for app in report["apps"]:
+                                    sources.add((app["name"], "app"))
+                                    if app["access"] != "external":
+                                        sources.add((app["name"], "gateway"))
+                            cached = json.dumps(report, allow_nan=False).encode()
                         except (OSError, RuntimeError, ValueError):
                             cached = None
                         expires = time.monotonic() + 3
@@ -68,6 +119,26 @@ def create_server() -> ThreadingHTTPServer:
                 if data is None:
                     self.send_error(503)
                     return
+                mime = "application/json"
+            elif logs and route.startswith("logs/"):
+                parts = route.split("/")
+                if (
+                    len(parts) != 3
+                    or not re.fullmatch(NAME, parts[1])
+                    or self.headers.get("X-Minibox-Logs") != "summary"
+                ):
+                    self.send_error(404)
+                    return
+                _, name, source = parts
+                with lock:
+                    if cached is None or (name, source) not in sources:
+                        self.send_error(404)
+                        return
+                    try:
+                        data = json.dumps(log_summary(name, source == "gateway")).encode()
+                    except (OSError, RuntimeError, ValueError):
+                        self.send_error(503)
+                        return
                 mime = "application/json"
             elif route in ASSETS:
                 mime = ASSETS[route]
@@ -95,8 +166,8 @@ def create_server() -> ThreadingHTTPServer:
     return http
 
 
-def serve(open_browser: bool):
-    with create_server() as http:
+def serve(open_browser: bool, *, logs: bool = False):
+    with create_server(logs=logs) as http:
         print(f"Minibox dashboard · Ctrl+C to stop\n{http.url}", flush=True)
         try:
             if open_browser:

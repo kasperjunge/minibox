@@ -297,3 +297,16 @@ def test_light_overview_and_single_setup_sample(monkeypatch):
     docker.capacity.assert_called_once()
     docker.wait_local.assert_called_once()
     assert not any(c.args[0] == "tailscale" for c in server.read.call_args_list)
+
+
+def test_web_dashboard_distinguishes_container_and_probe_failure(monkeypatch):
+    from minibox import ui
+
+    monkeypatch.setattr(ui.dashboard, "metrics", dict)
+    runtime.listing.return_value = [deployment(), deployment(name="other", status="degraded")]
+    docker.wait_local.side_effect = RuntimeError("unreachable")
+    first, second = ui.snapshot()["apps"]
+    assert first["status"] == second["status"] == "degraded"
+    assert first["container_status"] == "running"
+    assert second["container_status"] == "degraded"
+    docker.wait_local.assert_called_once()
