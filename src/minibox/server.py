@@ -78,7 +78,7 @@ def startup() -> bool | None:
     return None
 
 
-def overview(stats: bool = False) -> dict:
+def overview(stats: bool = False, *, probe: bool = False) -> dict:
     disk = shutil.disk_usage(Path.home())
     boot = re.search(r"sec = (\d+),", read("/usr/sbin/sysctl", "-n", "kern.boottime"))
     memory = read("/usr/sbin/sysctl", "-n", "hw.memsize")
@@ -94,6 +94,8 @@ def overview(stats: bool = False) -> dict:
     try:
         result["docker_mb"] = docker.capacity()
         rows = runtime.listing(stats)
+        if probe:
+            rows = [dict(row, status=runtime.health(row)) for row in rows]
     except (OSError, RuntimeError) as exc:
         result["docker_error"] = str(exc)
         rows = [dict(row, status="unknown") for row in runtime.states()]
@@ -105,8 +107,8 @@ def overview(stats: bool = False) -> dict:
     return result
 
 
-def diagnose(personal: bool = False) -> dict:
-    report = overview()
+def diagnose(personal: bool = False, *, probe: bool = False) -> dict:
+    report = overview(probe=probe)
     current = power()
     checks = {}
     changes = {}

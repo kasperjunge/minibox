@@ -49,18 +49,7 @@ def monitor(min_free: int, no_public: bool, heartbeat: bool, required: list[str]
         name = row["name"]
         if no_public and row["access"] == "public":
             issues.append(f"{name} is public")
-        status = row["status"]
-        if status == "running":
-            try:
-                runtime.check_engine(row)
-                if row["domain"]:
-                    health = runtime.compose(row, "ps", "--format", "{{.Health}}", "gateway")
-                    if health.strip() != "healthy":
-                        raise RuntimeError("Tunnel readiness failed")
-                else:
-                    docker.wait_local(row["local_port"])
-            except (RuntimeError, OSError):
-                status = "degraded"
+        status = runtime.health(row)
         if status != "running":
             issues.append(f"{name} {status}")
         apps.append({"name": name, "access": row["access"], "status": status})

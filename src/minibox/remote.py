@@ -114,12 +114,12 @@ def call(name: str, *args: str, payload: bytes = b""):
         result = json.loads(proc.stdout)
     except ValueError as exc:
         raise RuntimeError("Check the remote minibox version and noninteractive PATH.") from exc
-    if (
-        proc.returncode == 1
-        and args[:2] in (("server", "recovery"), ("lima", "recovery"))
-        and result.get("status") == "incomplete"
-    ):
-        return result
+    if proc.returncode == 1:
+        command = args[depth - 1]
+        if command == "recovery" and result.get("status") == "incomplete":
+            return result
+        if command == "checkup" and result.get("status") == "issues":
+            return result
     if proc.returncode:
         raise RuntimeError(result.get("error", "Remote command failed."))
     return result

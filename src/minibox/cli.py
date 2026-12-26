@@ -463,6 +463,23 @@ app.add_typer(server_app, name="server")
 Personal = Annotated[bool, typer.Option("--personal", help="Keep existing power preferences.")]
 
 
+@app.command()
+def checkup(personal: Personal = False, target: Target = None, json_output: Json = False):
+    """Check local app health, resources and host settings without changing them."""
+    from . import checkup as health
+
+    with errors(json_output):
+        if target is None:
+            report = health.collect(personal)
+        else:
+            report = remote.call(target, "checkup", *(["--personal"] if personal else []))
+            report["server"] = target
+        prefix = f"Server {target}\n" if target else ""
+        emit(report, json_output, prefix + health.summary(report))
+    if report["issues"]:
+        raise typer.Exit(1)
+
+
 def server_summary(report: dict) -> str:
     uptime = report["uptime_seconds"]
     lines = [
@@ -880,6 +897,7 @@ lima_app.command("list")(list_apps)
 lima_app.command("logs")(logs)
 lima_app.command("stop")(stop)
 lima_app.command("monitor")(server_monitor)
+lima_app.command("checkup")(checkup)
 lima_app.command("recovery")(server_recovery)
 
 

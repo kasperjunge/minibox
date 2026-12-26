@@ -268,3 +268,18 @@ def listing(stats: bool = False) -> list[dict]:
                 1,
             )
     return rows
+
+
+def health(row: dict) -> str:
+    """Check the local gateway or tunnel without contacting a shared URL."""
+    if row["status"] != "running":
+        return row["status"]
+    try:
+        check_engine(row)
+        if row["domain"]:
+            result = compose(row, "ps", "--format", "{{.Health}}", "gateway")
+            return "running" if result.strip() == "healthy" else "degraded"
+        docker.wait_local(row["local_port"])
+    except (RuntimeError, OSError):
+        return "degraded"
+    return "running"

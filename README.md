@@ -126,6 +126,12 @@ your laptop until you press Ctrl+C.
 
 ## Maintain and recover
 
+Run `minibox checkup` for app health, available resources and host settings.
+Use `--personal` to keep power preferences out of the recommendations,
+`--server home` for a saved Mac or `--json` for scripts. Checkup exits
+nonzero on operational issues. Settings to review are advisory. Verify
+shared access from another device and recovery after a real restart.
+
 Run `minibox server monitor` for one health check and `minibox server audit`
 for a read-only access review. Preview periodic checks with
 `minibox server schedule install`. See [maintenance](docs/maintenance.md) for

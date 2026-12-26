@@ -28,7 +28,7 @@ Keep terminal artwork optional. Keep JSON output free of decoration.
 - [x] `minibox watch` redeploys locally on manifest and static site changes.
 - [x] `minibox ssh` connects to a configured Mac.
 - [x] `minibox templates` browses starter apps. Create one with `minibox init --template NAME`.
-- [ ] `minibox checkup` summarizes existing health checks.
+- [x] `minibox checkup` summarizes existing health checks.
 - [ ] `minibox hamster` plays a tiny wheel animation.
 
 ## 3. Agent skill
