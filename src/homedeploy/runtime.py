@@ -94,7 +94,9 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def plan(manifest: Path, data: Path | None, capacity: int) -> tuple[App, Path | None, dict]:
+def plan(
+    manifest: Path, data: Path | None, capacity: int, *, remote: bool = False
+) -> tuple[App, Path | None, dict]:
     manifest = manifest.resolve(strict=True)
     app = load(manifest)
     source = mount(app, manifest, data)
@@ -102,7 +104,7 @@ def plan(manifest: Path, data: Path | None, capacity: int) -> tuple[App, Path | 
         raise ValueError("Keep the homedeploy state directory out of app data.")
     row = {
         "name": app.name,
-        "manifest": str(manifest),
+        "manifest": f"remote:{app.name}" if remote else str(manifest),
         "access": app.access,
         "domain": app.domain,
         "https_port": app.https_port,
@@ -147,8 +149,10 @@ def deploy(
     share: bool,
     dry_run: bool,
     protect: str | None = None,
+    *,
+    remote: bool = False,
 ) -> dict:
-    app, source, row = plan(manifest, data, docker.capacity())
+    app, source, row = plan(manifest, data, docker.capacity(), remote=remote)
     folder = directory(app.name)
     tunnel = ROOT / "tunnels" / app.domain if app.domain else None
     model = render(app, source, row["local_port"], tunnel)
@@ -156,7 +160,7 @@ def deploy(
         return {
             **row,
             "status": "planned",
-            "data": str(source) if source else None,
+            "data": "public/" if remote and not app.image else str(source) if source else None,
             "image": app.image or "static",
         }
     required = {
@@ -178,7 +182,7 @@ def deploy(
     current = folder / "state.json"
     try:
         # Only local preview follows edits. Shared static sites serve the checked snapshot.
-        if not app.image and app.access != "local":
+        if not app.image and (remote or app.access != "local"):
             shutil.copytree(source, work / "public", symlinks=True)
             snapshot = mount(app, work / "homedeploy.yaml", None)
             model = render(app, snapshot, row["local_port"], tunnel)

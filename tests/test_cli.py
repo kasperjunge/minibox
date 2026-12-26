@@ -136,3 +136,107 @@ def test_stats_uses_only_this_project():
     (row,) = cli("list", "--stats")
     assert row["used_mb"] == 49.0
     assert row["status"] == "running"
+
+
+@pytest.fixture
+def ssh(monkeypatch):
+    import shlex
+    import subprocess
+
+    def dispatch(args, *, input, **kwargs):
+        assert args[0] == "ssh" and args[-2] == "mini"
+        assert "-oStrictHostKeyChecking=yes" in args
+        command = shlex.split(args[-1])
+        assert command[1] == "homedeploy"
+        result = runner.invoke(app, command[2:], input=input, catch_exceptions=False)
+        return subprocess.CompletedProcess(args, result.exit_code, result.stdout_bytes)
+
+    transport = Mock(side_effect=dispatch)
+    monkeypatch.setattr(subprocess, "run", transport)
+    cli("server", "add", "home", "mini")
+    return transport
+
+
+def test_remote_static_lifecycle(ssh):
+    cli("init", "hello")
+    Path("unrelated").write_text("excluded")
+    args = ("deploy", "--server", "home")
+    assert cli(*args, "--dry-run")["status"] == "planned"
+    assert runtime.states() == []
+    docker.compose.assert_not_called()
+    row = cli(*args)
+    assert ssh.call_count == 3
+    assert "--dry-run" in ssh.call_args_list[-2].args[0][-1]
+    assert set(json.loads(ssh.call_args.kwargs["input"])["files"]) == {"index.html"}
+    assert row["server"] == "home"
+    assert (runtime.project_dir(row) / "public/index.html").exists()
+    assert "Source" in cli("deploy", "--dry-run", fail=True)["error"]
+    Path("public/index.html").write_text("new")
+    new = cli(*args)
+    assert (runtime.project_dir(new) / "public/index.html").read_text() == "new"
+    assert not runtime.project_dir(row).exists()
+    assert cli("logs", "hello", "--server", "home", "--gateway")["lines"] == []
+    assert docker.compose.call_args.args[-1] == "gateway"
+
+
+def test_remote_limits_and_permissions(ssh, monkeypatch):
+    from homedeploy import remote
+
+    cli("init", "hello")
+    args = ("deploy", "--server", "home")
+    Path("public/.hidden").touch()
+    assert "hidden" in cli(*args, fail=True)["error"]
+    Path("public/.hidden").unlink()
+    with monkeypatch.context() as context:
+        context.setattr(remote, "LIMIT", 2)
+        assert "24 MiB" in cli(*args, fail=True)["error"]
+    ssh.assert_not_called()
+    manifest.write_text("name: hello\naccess: private\nhttps_port: 9443\n")
+    assert "--share" in cli(*args, fail=True)["error"]
+    assert cli(*args, "--share")["access"] == "private"
+    with pytest.raises(ValueError, match="file path"):
+        remote.receive(json.dumps({"app": {"name": "demo"}, "files": {"../escape": ""}}).encode())
+
+
+def test_remote_image_and_ssh_errors(ssh):
+    cli("init", "hello", "--image", "demo:local")
+    assert cli("deploy", "--server", "home")["status"] == "running"
+    assert not json.loads(ssh.call_args.kwargs["input"])["files"]
+    assert "already" in cli("server", "add", "home", "other", fail=True)["error"]
+    assert "alias" in cli("server", "add", "new", "bad alias", fail=True)["error"]
+    assert "Unknown" in cli("list", "--server", "unknown", fail=True)["error"]
+    ssh.side_effect = None
+    ssh.return_value = Mock(returncode=255)
+    assert "SSH failed" in cli("server", "status", "--server", "home", fail=True)["error"]
+
+
+def test_remote_acceptance(ssh):
+    cli("init", "hello")
+    row = cli("deploy", "--server", "home")
+    docker.run.side_effect = None
+    docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
+    args = ("server", "test", "hello", "--server", "home")
+    assert cli("list", "--server", "home")[0]["status"] == "running"
+    assert cli(*args, "--pass", "headless")["passed"] == ["headless"]
+    assert cli(*args)["passed"] == ["headless"]
+    assert cli(*args)["http"] == "passed"
+    assert cli(*args, "--reset")["passed"] == []
+    docker.wait_local.side_effect = RuntimeError("unreachable")
+    assert "unreachable" in cli(*args, "--pass", "reboot", fail=True)["error"]
+    docker.wait_local.side_effect = None
+    assert cli(*args, "--pass", "headless")["passed"] == ["headless"]
+    assert "listed" in cli(*args, "--pass", "private", fail=True)["error"]
+    cli("deploy", "--server", "home")
+    assert cli(*args)["passed"] == []
+    assert "running" in cli(*args, "--pass", "docker", fail=True)["error"]
+
+
+def test_remote_host_reports(ssh, monkeypatch):
+    from homedeploy import server
+
+    monkeypatch.setattr(server, "read", lambda *args: "")
+    monkeypatch.setattr(server, "startup", lambda: None)
+    docker.run.side_effect = None
+    docker.run.return_value = ""
+    assert cli("server", "status", "--server", "home")["apps"] == []
+    assert cli("server", "doctor", "--server", "home", "--personal")["profile"] == "personal"

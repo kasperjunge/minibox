@@ -1,0 +1,173 @@
+"""Use an existing OpenSSH alias and the same CLI on the Mac."""
+
+import base64
+import json
+import re
+import shlex
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from . import docker, runtime
+from .config import NAME, App, load, mount
+
+LIMIT = 24 * 1024 * 1024
+MAX_FILES = 2048
+
+
+def target(name: str) -> Path:
+    if not re.fullmatch(NAME, name):
+        raise ValueError("Use a lowercase server name with letters, digits and hyphens.")
+    return runtime.ROOT / "servers" / name
+
+
+def add(name: str, alias: str) -> dict:
+    folder = target(name)
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}", alias):
+        raise ValueError("Use a host alias from your SSH configuration.")
+    with runtime.lock():
+        folder.mkdir(parents=True, mode=0o700, exist_ok=True)
+        file = folder / "target.json"
+        if file.exists() and json.loads(file.read_text())["alias"] != alias:
+            raise ValueError("Server name already in use. Choose another name.")
+        runtime.write(file, {"alias": alias})
+    return {"name": name, "alias": alias}
+
+
+def call(name: str, *args: str, payload: bytes = b""):
+    file = target(name) / "target.json"
+    if not file.is_file():
+        raise ValueError("Unknown server. Run homedeploy server add first.")
+    alias = json.loads(file.read_text())["alias"]
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}", alias):
+        raise ValueError("Invalid SSH alias.")
+    command = 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" '
+    command += shlex.join(
+        ["homedeploy", *args[:2], "--json", *args[2:]]
+        if args[0] == "server"
+        else ["homedeploy", args[0], "--json", *args[1:]]
+    )
+    try:
+        proc = subprocess.run(
+            [
+                "ssh",
+                "-T",
+                "-a",
+                "-oBatchMode=yes",
+                "-oStrictHostKeyChecking=yes",
+                "-oConnectTimeout=10",
+                "-oClearAllForwardings=yes",
+                "--",
+                alias,
+                command,
+            ],
+            check=False,
+            input=payload,
+            capture_output=True,
+            timeout=600,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("SSH timed out. Check remote status before retrying.") from exc
+    if proc.returncode == 255:
+        raise RuntimeError("SSH failed. Check the alias, trusted host key and key authentication.")
+    try:
+        result = json.loads(proc.stdout)
+    except ValueError as exc:
+        raise RuntimeError("Check the remote homedeploy version and noninteractive PATH.") from exc
+    if proc.returncode:
+        raise RuntimeError(result.get("error", "Remote command failed."))
+    return result
+
+
+def bundle(manifest: Path) -> bytes:
+    app = load(manifest)
+    files = {}
+    if not app.image:
+        root = mount(app, manifest, None)
+        remaining = LIMIT
+        for path in sorted(root.rglob("*")):
+            if path.is_dir():
+                continue
+            if len(files) >= MAX_FILES or not path.is_file() or path.is_symlink():
+                raise ValueError("Use at most 2048 regular files.")
+            with path.open("rb") as stream:
+                raw = stream.read(remaining + 1)
+            remaining -= len(raw)
+            if remaining < 0:
+                raise ValueError("Remote sites must fit in 24 MiB.")
+            files[path.relative_to(root).as_posix()] = base64.b64encode(raw).decode()
+    data = json.dumps({"app": app.model_dump(), "files": files}).encode()
+    if len(data) > 2 * LIMIT:
+        raise ValueError("Remote bundle too large.")
+    return data
+
+
+def receive(payload: bytes, **options) -> dict:
+    if len(payload) > 2 * LIMIT:
+        raise ValueError("Remote bundle too large.")
+    request = json.loads(payload)
+    if not isinstance(request, dict) or set(request) != {"app", "files"}:
+        raise ValueError("Invalid remote bundle.")
+    app = App.model_validate(request["app"])
+    files = request["files"]
+    if not isinstance(files, dict) or len(files) > MAX_FILES or (app.image and files):
+        raise ValueError("Invalid remote files.")
+    with TemporaryDirectory() as tmp, runtime.lock():
+        manifest = Path(tmp) / "homedeploy.yaml"
+        manifest.write_text(app.model_dump_json())
+        remaining = LIMIT
+        for name, encoded in files.items():
+            path = Path(name)
+            if path.is_absolute() or not path.parts or any(p.startswith(".") for p in path.parts):
+                raise ValueError("Invalid remote file path.")
+            if not isinstance(encoded, str) or len(encoded) > 2 * LIMIT:
+                raise ValueError("Invalid remote file content.")
+            raw = base64.b64decode(encoded, validate=True)
+            remaining -= len(raw)
+            if remaining < 0:
+                raise ValueError("Remote site too large.")
+            dest = manifest.parent / "public" / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with dest.open("xb") as stream:
+                stream.write(raw)
+        return runtime.deploy(manifest, remote=True, **options)
+
+
+def acceptance(name: str, passed: str | None, reset: bool) -> dict:
+    docker.capacity()
+    row = next((r for r in runtime.listing() if r["name"] == name), None)
+    if not row:
+        raise ValueError("No matching deployment.")
+    runtime.check_engine(row)
+    http = "untested"
+    if row["status"] == "running" and row["access"] in ("local", "private"):
+        docker.wait_local(row["local_port"])
+        http = "passed"
+    steps = {
+        "headless": "Check the app with the display asleep.",
+        "docker": "After a planned Docker restart, verify the app responds.",
+        "reboot": "After a planned reboot, check the app and note any login required.",
+    }
+    if row["access"] == "private":
+        steps["private"] = "Open from an allowed tailnet device and verify denial off-tailnet."
+    elif row["access"] == "protected":
+        steps["signed-out"] = "In a fresh signed-out browser, verify the app is blocked."
+        steps["authorized"] = "Sign in as an allowed viewer and verify the app loads."
+    elif row["access"] == "public":
+        steps["public"] = "Verify anonymous access from outside the home network."
+    if passed is not None and (passed not in steps or row["status"] != "running"):
+        raise ValueError("Choose a listed check on a running deployment.")
+    with runtime.lock():
+        if runtime.state(name)["project"] != row["project"]:
+            raise RuntimeError("Deployment changed. Run server test again.")
+        file = runtime.project_dir(row) / "acceptance.json"
+        progress = {"project": row["project"], "passed": []}
+        if file.exists() and not reset:
+            previous = json.loads(file.read_text())
+            if previous["project"] == row["project"]:
+                progress = previous
+        if passed is not None and passed not in progress["passed"]:
+            progress["passed"].append(passed)
+        if passed is not None or reset:
+            runtime.write(file, progress)
+    return {**progress, "http": http, "steps": steps, "url": row["url"], "status": row["status"]}

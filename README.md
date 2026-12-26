@@ -46,6 +46,11 @@ Docker Desktop may need a sign-in after reboot. Review its startup preference
 and FileVault manually. Status reports container state. Verify local URLs on
 the Mac and shared routes from another device after restart.
 
+## Manage from a laptop
+
+[Set up SSH and run remote deployments](docs/remote.md) with an explicit
+`--server` target. Use `homedeploy server test NAME` to track recovery checks.
+
 ## Share an app
 
 Set `access` in `homedeploy.yaml`. Stop an existing deployment before changing its audience.

@@ -15,10 +15,13 @@ after a restart. Track implementation here. Live validation is a separate milest
 
 ## 2. Manage from a laptop
 
-- [ ] Guide Tailscale, SSH keys, hostname and optional Screen Sharing setup.
-- [ ] Add named SSH targets, artifact transfer, deploy, logs and status.
-- [ ] Guide domain and Access setup. Verify private, signed-out and authorized access.
-- [ ] Add resumable acceptance tests for headless use, Docker restart and reboot.
+- [x] Guide Tailscale, SSH keys, hostname and optional Screen Sharing setup.
+- [x] Add named SSH targets, artifact transfer, deploy, logs and status.
+- [x] Guide domain and Access setup and provide audience-specific checks.
+- [ ] Verify private, signed-out and authorized access from real devices.
+- [x] Add resumable manual checks for headless use, Docker restart and reboot.
+- [x] Test SSH command handling and snapshot replacement offline.
+- [ ] Run [the laptop workflow](remote.md) against a test Mac over SSH.
 
 ## 3. Maintain and recover
 

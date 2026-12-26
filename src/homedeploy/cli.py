@@ -3,6 +3,7 @@
 import json
 import re
 import shutil
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
@@ -13,7 +14,7 @@ from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
 
-from . import docker, runtime, server
+from . import docker, remote, runtime, server
 from .config import App
 
 app = typer.Typer(
@@ -25,6 +26,9 @@ app = typer.Typer(
 out = Console(highlight=False, markup=False)
 err = Console(stderr=True, highlight=False, markup=False)
 Json = Annotated[bool, typer.Option("--json", help="Write machine-readable JSON.")]
+Target = Annotated[
+    str | None, typer.Option("--server", help="Named SSH target. Defaults to this Mac.")
+]
 MANIFEST = Path("homedeploy.yaml")
 
 
@@ -107,13 +111,42 @@ def deploy(
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Check the plan without deploying.")
     ] = False,
+    receive: Annotated[bool, typer.Option("--receive", hidden=True)] = False,
+    target: Target = None,
     json_output: Json = False,
 ):
     """Start or replace an app. Default access is loopback only."""
-    with errors(json_output), runtime.lock():
+    with errors(json_output):
         if not json_output and not dry_run:
             err.print("Checking images and starting the app…", style="dim")
-        row = runtime.deploy(manifest, data, publish, share, dry_run, protect)
+        if target is not None:
+            if receive or (data and not data.is_absolute()):
+                raise ValueError("Remote --data must be an absolute directory on the server.")
+            flags = []
+            if share:
+                flags.append("--share")
+            for flag, value in (("data", data), ("publish", publish), ("protect", protect)):
+                if value is not None:
+                    flags.append(f"--{flag}={value}")
+            payload = remote.bundle(manifest)
+            args = ["deploy", "--receive", *flags]
+            row = remote.call(target, *args, "--dry-run", payload=payload)
+            if not isinstance(row, dict) or row.get("status") != "planned":
+                raise RuntimeError("The server did not return a deployment plan.")
+            if not dry_run:
+                row = remote.call(target, *args, payload=payload)
+        elif receive:
+            row = remote.receive(
+                sys.stdin.buffer.read(2 * remote.LIMIT + 1),
+                data=data,
+                publish=publish,
+                share=share,
+                dry_run=dry_run,
+                protect=protect,
+            )
+        else:
+            with runtime.lock():
+                row = runtime.deploy(manifest, data, publish, share, dry_run, protect)
         message = (
             f"{row['name']}  {row['status']}  ·  {row['access']}  ·  {row['budget_mb']} MiB limit\n"
             f"{row['url']}"
@@ -122,18 +155,26 @@ def deploy(
             message += f"\nImage: {row['image']}\nRead-only data: {row['data'] or 'none'}"
         elif row["domain"]:
             message += "\nConnector ready. Check DNS and access from a signed-out browser."
+        if target is not None:
+            row["server"] = target
+            message = f"Server {target} (loopback URLs open on that server)\n{message}"
         emit(row, json_output, message)
 
 
 @app.command("list")
 def list_apps(
     stats: Annotated[bool, typer.Option("--stats", help="Sample live memory usage.")] = False,
+    target: Target = None,
     json_output: Json = False,
 ):
     """Show deployments, container status and memory limits including gateways."""
     with errors(json_output):
-        capacity = docker.capacity()
-        rows = runtime.listing(stats)
+        if target is not None:
+            rows = remote.call(target, "list", *(["--stats"] if stats else []))
+            capacity = None
+        else:
+            capacity = docker.capacity()
+            rows = runtime.listing(stats)
         if json_output:
             typer.echo(json.dumps(rows))
             return
@@ -160,7 +201,8 @@ def list_apps(
             )
         out.print(table)
         out.print(
-            f"Combined limits: {sum(r['budget_mb'] for r in rows)} MiB · Docker VM: {capacity} MiB",
+            f"Combined limits: {sum(r['budget_mb'] for r in rows)} MiB"
+            + (f" · Docker VM: {capacity} MiB" if capacity else f" · Server {target}"),
             style="dim",
         )
 
@@ -170,10 +212,16 @@ def logs(
     name: str,
     lines: Annotated[int, typer.Option(min=1, max=2000)] = 50,
     gateway: Annotated[bool, typer.Option("--gateway", help="Show gateway logs instead.")] = False,
+    target: Target = None,
     json_output: Json = False,
 ):
     """Read recent logs without following them."""
     with errors(json_output):
+        if target is not None:
+            flags = ["--gateway"] if gateway else []
+            row = remote.call(target, "logs", f"--lines={lines}", *flags, "--", name)
+            emit(row, json_output, "\n".join(row["lines"]) or "No logs yet.")
+            return
         docker.capacity()
         result = runtime.compose(
             runtime.state(name),
@@ -262,18 +310,26 @@ def server_summary(report: dict) -> str:
 
 
 @server_app.command("status")
-def server_status(json_output: Json = False):
+def server_status(target: Target = None, json_output: Json = False):
     """Show host resources and managed container states."""
     with errors(json_output):
-        report = server.overview(stats=True)
+        report = (
+            remote.call(target, "server", "status")
+            if target is not None
+            else server.overview(stats=True)
+        )
         emit(report, json_output, server_summary(report))
 
 
 @server_app.command("doctor")
-def server_doctor(personal: Personal = False, json_output: Json = False):
+def server_doctor(personal: Personal = False, target: Target = None, json_output: Json = False):
     """Inspect host readiness without changing settings."""
     with errors(json_output):
-        report = server.diagnose(personal)
+        report = (
+            remote.call(target, "server", "doctor", *(["--personal"] if personal else []))
+            if target is not None
+            else server.diagnose(personal)
+        )
         emit(report, json_output, server_summary(report))
 
 
@@ -318,3 +374,47 @@ def server_setup(
             typer.echo(json.dumps(report))
     if report["status"] == "failed":
         raise typer.Exit(1)
+
+
+@server_app.command("add")
+def server_add(name: str, alias: str, json_output: Json = False):
+    """Save an existing SSH alias locally. Check connectivity with server status."""
+    with errors(json_output):
+        emit(
+            remote.add(name, alias),
+            json_output,
+            f"Saved {name}. Run homedeploy server status --server {name}.",
+        )
+
+
+@server_app.command("test")
+def server_test(
+    name: str,
+    target: Target = None,
+    passed: Annotated[
+        str | None, typer.Option("--pass", help="Record a successful manual check.")
+    ] = None,
+    reset: Annotated[
+        bool, typer.Option("--reset", help="Clear manual results for this app.")
+    ] = False,
+    json_output: Json = False,
+):
+    """Resume manual acceptance checks for a running deployment."""
+    with errors(json_output):
+        if reset and passed is not None:
+            raise ValueError("Choose either --reset or --pass.")
+        if target is not None:
+            flags = ["--reset"] if reset else []
+            if passed is not None:
+                flags.append(f"--pass={passed}")
+            report = remote.call(target, "server", "test", *flags, "--", name)
+        else:
+            report = remote.acceptance(name, passed, reset)
+        lines = [
+            f"{name} · {report['status']} · {report['url']}",
+            f"Loopback HTTP: {report['http']} · manual checks",
+        ]
+        for step, instruction in report["steps"].items():
+            mark = "x" if step in report["passed"] else " "
+            lines.append(f"[{mark}] {step}  {instruction}")
+        emit(report, json_output, "\n".join(lines))

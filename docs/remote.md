@@ -1,0 +1,52 @@
+# Manage a Mac from a laptop
+
+Install the same homedeploy revision on both machines. Start Docker Desktop on the Mac.
+Choose a recognizable computer name in System Settings → General → About.
+[Connect both devices to Tailscale](https://tailscale.com/docs/install/mac)
+and check that tailnet grants allow SSH from the laptop.
+
+1. In General → Sharing, enable [Remote Login](https://support.apple.com/guide/mac-help/mchlp1066/mac)
+   for only the hosting account. This can also allow LAN access. Avoid router port forwarding.
+   [Screen Sharing](https://support.apple.com/guide/mac-help/mh11848/mac) is optional.
+2. Use an existing SSH key or create a new passphrase-protected Ed25519 key with
+   `ssh-keygen -t ed25519`. Append only its public key to the account's authorized keys.
+3. Configure an [SSH alias](https://man.openbsd.org/ssh_config) called `mini` with
+   HostName set to the Mac's tailnet name, User and IdentityFile. Connect with
+   `ssh mini`, verify the host fingerprint on the Mac before trusting it and load
+   the key into your agent. Homedeploy requires a trusted host and batch login.
+
+From the laptop, register the alias and check the connection.
+
+```sh
+homedeploy server add home mini
+homedeploy server doctor --server home
+homedeploy server status --server home
+```
+
+From an app directory, preview and deploy. Omitting `--server` runs locally.
+
+```sh
+homedeploy deploy --server home --dry-run --json
+homedeploy deploy --server home
+homedeploy list --server home --stats
+homedeploy logs hello --server home
+homedeploy server test hello --server home
+```
+
+Even a preview sends the validated manifest and static files over SSH. Static
+sites snapshot `public/` (24 MiB, 2048 files). Redeploy to update. Image apps
+use the Mac's Docker images or registry pulls. Build local tags on the Mac.
+An absolute `--data` directory refers to the Mac. No data directory is uploaded.
+Remote deployments with the same app name replace one another on that server.
+
+Loopback URLs open on the Mac. For private or domain access, follow
+[hosting setup](hosting.md) on the Mac and use the same explicit sharing flags.
+
+## Live acceptance
+
+`server test` checks container state and probes the local gateway for running
+local and private apps. Follow its manual steps on the appropriate devices.
+After each success, repeat the command with e.g. `--pass headless`.
+Use `--reset` to clear results. Progress belongs to the deployed version on
+the Mac. The command never restarts Docker or macOS. Schedule those tests
+when downtime is acceptable and someone can unlock the Mac.
