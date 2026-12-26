@@ -99,7 +99,10 @@ def deploy(
     ] = None,
     share: Annotated[bool, typer.Option("--share", help="Allow tailnet access.")] = False,
     publish: Annotated[
-        str | None, typer.Option(help="Confirm the exact Cloudflare hostname.")
+        str | None, typer.Option(help="Allow public access on this exact hostname.")
+    ] = None,
+    protect: Annotated[
+        str | None, typer.Option(help="Confirm the Cloudflare Access hostname.")
     ] = None,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Check the plan without deploying.")
@@ -110,7 +113,7 @@ def deploy(
     with errors(json_output), runtime.lock():
         if not json_output and not dry_run:
             err.print("Checking images and starting the app…", style="dim")
-        row = runtime.deploy(manifest, data, publish, share, dry_run)
+        row = runtime.deploy(manifest, data, publish, share, dry_run, protect)
         message = (
             f"{row['name']}  {row['status']}  ·  {row['access']}  ·  {row['budget_mb']} MiB limit\n"
             f"{row['url']}"

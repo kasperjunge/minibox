@@ -3,6 +3,7 @@
 import fcntl
 import json
 import re
+import shutil
 import socket
 from contextlib import contextmanager
 from pathlib import Path
@@ -46,17 +47,44 @@ def states() -> list[dict]:
     return [state(p.parent.name) for p in sorted(ROOT.glob("apps/*/state.json"))]
 
 
+def project_dir(row: dict) -> Path:
+    if not re.fullmatch(r"hd-[a-z0-9-]+-[a-f0-9]{8}", row["project"]):
+        raise ValueError("Invalid project ID.")
+    return directory(row["name"]) / row["project"]
+
+
 def compose(row: dict, *args: str) -> str:
-    return docker.compose(directory(row["name"]), row["project"], *args)
+    return docker.compose(project_dir(row), row["project"], *args)
+
+
+def check_engine(row: dict):
+    if row["engine"] != docker.engine_id():
+        raise RuntimeError("Docker engine changed. Switch to the original Docker context first.")
+
+
+def remove(row: dict, *, staged: bool):
+    check_engine(row)
+    if not staged and row["https_port"]:
+        tailscale.disable(row["https_port"], row["local_port"])
+    compose(row, "down", "--timeout", "5")
+    (directory(row["name"]) / ("pending.json" if staged else "state.json")).unlink()
+    shutil.rmtree(project_dir(row))
+
+
+def discard_pending(name: str) -> bool:
+    pending = directory(name) / "pending.json"
+    if not pending.exists():
+        return False
+    remove(json.loads(pending.read_text()), staged=True)
+    return True
 
 
 def stop(name: str) -> dict:
+    pending = discard_pending(name)
+    if pending and not (directory(name) / "state.json").exists():
+        return {"name": name, "status": "stopped", "domain": None}
     row = state(name)
-    if row["https_port"]:
-        tailscale.disable(row["https_port"], row["local_port"])
-    compose(row, "down", "--timeout", "5")
-    for filename in ("state.json", "compose.json"):
-        (directory(name) / filename).unlink(missing_ok=True)
+    remove(row, staged=False)
     return {"name": name, "status": "stopped", "domain": row["domain"]}
 
 
@@ -86,6 +114,7 @@ def plan(manifest: Path, data: Path | None, capacity: int) -> tuple[App, Path | 
     for other in states():
         if other["name"] == app.name:
             existing = other
+            check_engine(other)
             if any(row[k] != other[k] for k in ("manifest", "access", "domain", "https_port")):
                 raise ValueError(
                     f"Source or access changed. Run 'homedeploy stop {app.name}' first."
@@ -112,7 +141,12 @@ def plan(manifest: Path, data: Path | None, capacity: int) -> tuple[App, Path | 
 
 
 def deploy(
-    manifest: Path, data: Path | None, publish: str | None, share: bool, dry_run: bool
+    manifest: Path,
+    data: Path | None,
+    publish: str | None,
+    share: bool,
+    dry_run: bool,
+    protect: str | None = None,
 ) -> dict:
     app, source, row = plan(manifest, data, docker.capacity())
     folder = directory(app.name)
@@ -125,28 +159,38 @@ def deploy(
             "data": str(source) if source else None,
             "image": app.image or "static",
         }
-    if publish != app.domain or share != bool(app.https_port):
-        flag = (
-            f"--publish {app.domain}"
-            if app.domain
-            else "--share"
-            if app.https_port
-            else "no sharing flags"
-        )
-        raise ValueError(f"This {app.access} deployment requires {flag}.")
+    required = {
+        "local": (None, None, False, "no sharing flags"),
+        "private": (None, None, True, "--share"),
+        "protected": (None, app.domain, False, f"--protect {app.domain}"),
+        "public": (app.domain, None, False, f"--publish {app.domain}"),
+    }[app.access]
+    if (publish, protect, share) != required[:3]:
+        raise ValueError(f"This {app.access} deployment requires {required[3]}.")
     for image in {CURL, *(s["image"] for s in model["services"].values())}:
         docker.ensure_image(image)
-    if tunnel:
-        cloudflare.prepare(tunnel, app.domain, app.port, app.team, app.audience)
-    if (folder / "state.json").exists():
-        stop(app.name)
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    discard_pending(app.name)
+    row["engine"] = docker.engine_id()
     row["project"] = f"hd-{app.name}-{uuid4().hex[:8]}"
-    write(folder / "compose.json", model)
-    write(folder / "state.json", row)
+    work = project_dir(row)
+    work.mkdir(mode=0o700, parents=True)
+    pending = folder / "pending.json"
+    current = folder / "state.json"
     try:
+        # Only local preview follows edits. Shared static sites serve the checked snapshot.
+        if not app.image and app.access != "local":
+            shutil.copytree(source, work / "public", symlinks=True)
+            snapshot = mount(app, work / "homedeploy.yaml", None)
+            model = render(app, snapshot, row["local_port"], tunnel)
+        write(work / "compose.json", model)
+        write(pending, row)
         compose(row, "up", "-d", "--pull", "never", "app")
         docker.probe(row["project"], app.port)
+        if tunnel:
+            cloudflare.prepare(tunnel, app.domain, app.port, app.team, app.audience)
+        if current.exists():
+            remove(state(app.name), staged=False)
+        pending.replace(current)
         compose(row, "up", "-d", "--pull", "never", "--wait", "--wait-timeout", "45", "gateway")
         if tunnel:
             cloudflare.publish(tunnel, app.domain)
@@ -156,7 +200,12 @@ def deploy(
                 tailscale.enable(app.https_port, row["local_port"])
     except (Exception, KeyboardInterrupt) as exc:
         try:
-            stop(app.name)
+            if pending.exists():
+                discard_pending(app.name)
+            elif current.exists() and state(app.name)["project"] == row["project"]:
+                remove(row, staged=False)
+            elif work.exists():
+                shutil.rmtree(work)
         except (OSError, ValueError, RuntimeError) as cleanup:
             raise RuntimeError(
                 f"{exc}. Cleanup failed: {cleanup}. Retry 'homedeploy stop {app.name}'."

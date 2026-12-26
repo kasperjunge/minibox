@@ -118,3 +118,10 @@ def wait_local(port: int) -> None:
             http.close()
         time.sleep(0.2)
     raise RuntimeError(f"The local gateway on port {port} did not become ready.")
+
+
+def engine_id() -> str:
+    engine = run("info", "--format", "{{.ID}}")
+    if not engine:
+        raise RuntimeError("Docker did not report an engine ID.")
+    return engine
