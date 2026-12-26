@@ -80,7 +80,100 @@ function appRow(app, data) {
   return row;
 }
 
+function renderSetup(setup) {
+  const panel = byId("steps");
+  const bar = byId("completion");
+  panel.replaceChildren();
+  bar.hidden = !setup;
+  byId("progress").textContent = "";
+  if (!setup) {
+    byId("next").textContent = "Checklist unavailable";
+    panel.append(
+      node("p", "Try minibox setup --dry-run" + targetFlag + " in Terminal."),
+    );
+    return;
+  }
+  const { completed, total } = setup.progress;
+  bar.max = total;
+  bar.value = completed;
+  byId("progress").textContent = completed + " of " + total + " complete";
+  const titles = new Map(setup.tasks.map((task) => [task.id, task.title]));
+  const done = new Set(
+    setup.tasks.filter((task) => task.status === "done").map((task) => task.id),
+  );
+  byId("next").textContent = setup.next
+    ? "Next · " + titles.get(setup.next)
+    : completed === total
+      ? "All required checks complete"
+      : "Waiting on prerequisites";
+  const goals = {
+    ssh: "SSH",
+    private: "Tailscale",
+    domain: "Custom domain",
+    recovery: "Recovery",
+  };
+  const profile =
+    setup.profile === "dedicated" ? "Dedicated Mac" : "Personal Mac";
+  panel.append(
+    node(
+      "b",
+      [
+        profile,
+        ...Object.keys(goals)
+          .filter((key) => setup.goals[key])
+          .map((key) => goals[key]),
+      ].join(" · "),
+    ),
+  );
+  panel.append(
+    node(
+      "p",
+      "Choose goals with minibox setup guide" +
+        targetFlag +
+        ". Run the steps below on " +
+        (server || "this Mac") +
+        ". Record manual checks only after verifying them.",
+      "note",
+    ),
+  );
+  const tasks = node("ol");
+  for (const task of setup.tasks) {
+    const row = node("li");
+    const manual = task.verification === "manual";
+    const labels = {
+      done: manual ? "Recorded" : "Passed",
+      blocked: "Blocked",
+      unknown: "Unknown",
+      pending: manual ? "Manual check" : "Pending",
+    };
+    if (task.id === setup.next) row.className = "current";
+    const status = node(
+      "span",
+      labels[task.status],
+      done.has(task.id) ? "passed" : "",
+    );
+    row.append(status, node("b", task.title));
+    if (setup.reopened.includes(task.id)) status.append(" · Reopened");
+    if (task.status === "blocked") {
+      const missing = task.requires
+        .filter((id) => !done.has(id))
+        .map((id) => titles.get(id));
+      row.append(node("p", "First complete · " + missing.join(", ")));
+    } else if (!done.has(task.id)) {
+      row.append(node("p", task.instruction));
+    }
+    tasks.append(row);
+  }
+  panel.append(tasks);
+  if (setup.review.length) {
+    const review = node("ul");
+    review.append(...setup.review.map((text) => node("li", text)));
+    panel.append(node("b", "Also review"), review);
+  }
+}
+
 function render(data) {
+  renderSetup(data.setup);
   const n = data.apps.length;
   const healthy = data.apps.filter((app) => app.status === "running").length;
   const problems = data.issues.length > 0;

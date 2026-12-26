@@ -310,3 +310,31 @@ def test_web_dashboard_distinguishes_container_and_probe_failure(monkeypatch):
     assert first["container_status"] == "running"
     assert second["container_status"] == "degraded"
     docker.wait_local.assert_called_once()
+
+
+def test_dashboard_follows_manual_evidence_without_saving(monkeypatch):
+    from minibox import ui
+
+    monkeypatch.setattr(ui.dashboard, "metrics", dict)
+    runtime.listing.return_value = [deployment(project="hd-blog-12345678")]
+    saved = runtime.ROOT / "setup.json"
+    saved.write_text(json.dumps({"profile": "dedicated", "completed": ["app.blog.headless"]}))
+    evidence = Mock(return_value={"passed": []})
+    monkeypatch.setattr(acceptance, "load_progress", evidence)
+    monkeypatch.setattr(runtime, "write", Mock(side_effect=AssertionError))
+    setup = ui.snapshot()["setup"]
+    assert setup["profile"] == "dedicated" and setup["dry_run"]
+    assert setup["reopened"] == [setup["next"]] == ["app.blog.headless"]
+    assert "hd-blog" not in json.dumps(setup)
+    assert setup["tasks"][-1]["verification"] == "manual"
+    assert setup["tasks"][-1]["requires"] == ["app.blog"]
+    docker.wait_local.assert_called_once()
+    evidence.return_value = {"passed": ["headless", "docker", "reboot"]}
+    updated = ui.snapshot()["setup"]
+    assert updated["next"] is None and not updated["reopened"]
+    assert updated["progress"]["completed"] == setup["progress"]["completed"] + 3
+    assert updated["status"] == "complete"
+    evidence.side_effect = ValueError("private detail")
+    report = ui.snapshot()
+    assert report["setup"] is None and report["apps"][0]["status"] == "running"
+    assert "private detail" not in json.dumps(report)

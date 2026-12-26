@@ -24,8 +24,20 @@ ASSETS = {
 
 def snapshot() -> dict:
     host = server.observe_host(stats=True, probe=True)
-    personal = checklist.preferences(checklist.saved_state()).profile == "personal"
-    checks = checkup.evaluate(host, server.observe_startup(), maintenance.audit(), personal)
+    saved = checklist.saved_state()
+    plan = checklist.preferences(saved)
+    startup, audit = server.observe_startup(), maintenance.audit()
+    checks = checkup.evaluate(host, startup, audit, plan.profile == "personal")
+    try:
+        facts = checklist.observe(plan, host, startup, audit)
+        setup = checklist.evaluate(facts, plan, saved, dry_run=True)
+        # The next task references the same entry in tasks. Keep deployment IDs private.
+        setup["next"] = setup["next"]["id"] if setup["next"] else None
+        for task in setup["tasks"]:
+            task.pop("project", None)
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+        # Unreadable manual evidence shouldn't hide live app health.
+        setup = None
     report = host.overview(include_urls=True)
     for row, app in zip(report["apps"], host.engine.apps, strict=True):
         row["container_status"] = app.container_status
@@ -35,6 +47,7 @@ def snapshot() -> dict:
     return {
         **report,
         **dashboard.metrics(),
+        "setup": setup,
         "issues": checks["issues"],
         "review": checks["review"],
         "checked_at": int(time.time()),

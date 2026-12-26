@@ -17,7 +17,7 @@ A public status page would be a separate product decision.
   checks. Evaluate opt-in, bounded, redacted logs before exposing any output.
 - [x] **3. Remote dashboard.** Open `minibox ui --server home` on the laptop
   over trusted SSH. Distinguish client and server loopback addresses.
-- [ ] **4. Setup assistant.** Follow the existing checklist as the user or
+- [x] **4. Setup assistant.** Follow the existing checklist as the user or
   agent works. Show prerequisites, manual handoffs and verified progress.
 - [ ] **5. Persistent hosting.** Optional background service with private
   Tailscale access, explicit authorization, uninstall and recovery tests.
@@ -61,3 +61,13 @@ a temporary SSH test server on loopback using the packaged CLI. A headless
 browser showed the three live services, only the shared app link, a Compose
 log summary and the stale state after a failed refresh. A two-Mac trial
 remains outstanding.
+
+## Iteration 4 verification
+
+The checklist shares each dashboard sample with the CLI setup rules.
+Offline tests cover blocked steps, reopened checks, changes in manual
+evidence and unreadable evidence without writing progress. A temporary
+wheel showed three live apps and ten setup checks in headless Chrome at
+desktop and phone widths. Simulated completion and unavailable evidence
+kept the panel open across refreshes. Remote setup remains untested on
+a second Mac.

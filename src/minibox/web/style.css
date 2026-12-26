@@ -508,3 +508,64 @@ body[data-server]:not([data-server=""]) #hero img {
   bottom: auto;
   transform: translateY(-50%);
 }
+#setup {
+  --accent: #4dcd89;
+  margin-top: 24px;
+  overflow-wrap: anywhere;
+}
+#progress {
+  float: right;
+  font-size: 13px;
+}
+#completion[hidden] {
+  display: none;
+}
+#next {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+#steps {
+  border-top: 1px solid #dad8d2;
+  padding: 18px 22px;
+}
+#steps ol {
+  list-style: none;
+  padding: 0;
+}
+#steps ol li {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  padding: 12px;
+  border-top: 1px solid #eee;
+}
+#steps ol span {
+  color: #80500a;
+  font-weight: 650;
+  font-size: 14px;
+}
+#steps ol .passed {
+  color: #216144;
+}
+#steps ol p {
+  grid-column: 2;
+  margin-top: 5px;
+  color: var(--muted);
+}
+#steps .current {
+  background: #fff0cc;
+  border-radius: 9px;
+}
+@media (max-width: 580px) {
+  #progress {
+    float: none;
+    display: block;
+  }
+  #steps ol li {
+    display: block;
+  }
+  #steps ol span {
+    display: block;
+  }
+}

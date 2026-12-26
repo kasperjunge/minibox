@@ -69,9 +69,9 @@ class Observations:
     certificate: bool | None = None
 
 
-def observe(plan: Plan) -> Observations:
-    host = server.observe_host(probe=True)
-    startup = server.observe_startup()
+def observe(
+    plan: Plan, host: health.Host, startup: health.Startup, audit: health.Audit
+) -> Observations:
     connected = None
     if plan.private and startup.tailscale:
         try:
@@ -88,7 +88,7 @@ def observe(plan: Plan) -> Observations:
             raise ValueError(f"Missing deployment ID for {app.name}.")
         progress = acceptance.load_progress({"name": app.name, "project": app.project})
         evidence[app.project] = Evidence(frozenset(progress["passed"]), bool(progress.get("boot")))
-    return Observations(host, startup, maintenance.audit(), evidence, connected, certificate)
+    return Observations(host, startup, audit, evidence, connected, certificate)
 
 
 def collect(profile: str | None = None, plan: Plan | None = None, *, dry_run: bool = False) -> dict:
@@ -98,25 +98,31 @@ def collect(profile: str | None = None, plan: Plan | None = None, *, dry_run: bo
         plan = plan or preferences(saved)
         if profile is not None:
             plan = plan.model_copy(update={"profile": profile})
-        profile = plan.profile
-        goals = plan.model_dump(exclude={"profile"})
-        tasks, review = build(observe(plan), plan)
-        completed = [task["id"] for task in tasks if task["status"] == "done"]
-        snapshot = {"profile": profile, "goals": goals, "completed": completed}
+        facts = observe(
+            plan, server.observe_host(probe=True), server.observe_startup(), maintenance.audit()
+        )
+        report = evaluate(facts, plan, saved, dry_run=dry_run)
+        completed = [task["id"] for task in report["tasks"] if task["status"] == "done"]
+        snapshot = {"profile": plan.profile, "goals": report["goals"], "completed": completed}
         if not dry_run and snapshot != saved:
             runtime.write(path, snapshot)
-        remaining = [t for t in tasks if t["status"] != "done"]
-        return {
-            "dry_run": dry_run,
-            "profile": profile,
-            "goals": goals,
-            "status": "incomplete" if remaining else "complete",
-            "progress": {"completed": len(completed), "total": len(tasks)},
-            "tasks": tasks,
-            "review": review,
-            "next": next((t for t in remaining if t["status"] != "blocked"), None),
-            "reopened": [t["id"] for t in remaining if t["id"] in saved.get("completed", [])],
-        }
+        return report
+
+
+def evaluate(facts: Observations, plan: Plan, saved: dict, *, dry_run: bool) -> dict:
+    tasks, review = build(facts, plan)
+    remaining = [t for t in tasks if t["status"] != "done"]
+    return {
+        "dry_run": dry_run,
+        "profile": plan.profile,
+        "goals": plan.model_dump(exclude={"profile"}),
+        "status": "incomplete" if remaining else "complete",
+        "progress": {"completed": len(tasks) - len(remaining), "total": len(tasks)},
+        "tasks": tasks,
+        "review": review,
+        "next": next((t for t in remaining if t["status"] != "blocked"), None),
+        "reopened": [t["id"] for t in remaining if t["id"] in saved.get("completed", [])],
+    }
 
 
 def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:

@@ -113,6 +113,12 @@ It checks apps locally and refreshes resources and recommendations every
 30 seconds. Compose links open health endpoints. Public access still needs
 verification from another device.
 
+Expand **Setup checklist** to follow along while you or an agent works.
+It uses the same checks as `minibox setup --dry-run` and shows prerequisites,
+reopened tasks and the next step. Choose goals with `minibox setup guide`.
+Manual results come from checks recorded in the CLI. Refreshing the page
+never marks a task complete on disk.
+
 Select an app name to see who manages it, its access and memory limit,
 and whether the containers or the local health check failed. The details
 show a timestamped snapshot. Reopen them for the latest sample.

@@ -86,6 +86,10 @@ def test_json_uses_one_observation_and_hides_raw_errors(monkeypatch):
     assert result.exit_code == 0 and "internal detail" not in result.stdout
     report = json.loads(result.stdout)
     assert not report["docker_ready"] and report["issues"] and not report["apps"]
+    setup = report["setup"]
+    assert setup["next"] == "docker.ready"
+    assert setup["tasks"][1]["status"] == "blocked"
+    assert setup["tasks"][1]["requires"] == ["docker.ready"]
     observe.assert_called_once_with(stats=True, probe=True)
 
 

@@ -31,6 +31,10 @@ For guided onboarding, plan imports or resuming setup, follow
 recheck outcomes and leave explicit handoffs for manual tests. Use
 `minibox setup guide` when the user wants to answer in their own terminal.
 
+For a visual walkthrough, offer `minibox ui` and expand Setup checklist.
+It follows the host’s checklist without saving progress. Ask the user to
+verify manual steps before recording them.
+
 Check `minibox setup --help` for the power action. If the installed CLI lacks
 it and this skill lives in a trusted Minibox checkout, use
 `uv run --project REPO_ROOT minibox` in place of `minibox` on that machine.
