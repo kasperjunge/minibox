@@ -214,7 +214,7 @@ def deploy(
     return {**row, "status": "running"}
 
 
-def listing() -> list[dict]:
+def listing(stats: bool = False) -> list[dict]:
     services = docker.run(
         "ps",
         "--format",
@@ -222,7 +222,15 @@ def listing() -> list[dict]:
     )
     live = set(services.splitlines())
     rows = states()
+    usage = docker.memory() if stats else {}
     for row in rows:
         ok = all(f"{row['project']} {service} running" in live for service in ("app", "gateway"))
         row["status"] = "running" if ok else "degraded"
+        if stats:
+            row["used_mb"] = round(
+                sum(
+                    value for name, value in usage.items() if name.startswith(row["project"] + "-")
+                ),
+                1,
+            )
     return rows

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import time
 from http.client import HTTPConnection, HTTPException
@@ -101,7 +102,7 @@ def probe(project: str, port: int) -> None:
         )
     except RuntimeError as e:
         raise RuntimeError(
-            f"App did not return HTTP 2xx/3xx on port {port} at /. Check its image and port. {e}"
+            f"App did not return HTTP 2xx/3xx on port {port} at /. Check its image and port. {str(e).splitlines()[-1]}"
         ) from e
 
 
@@ -125,3 +126,16 @@ def engine_id() -> str:
     if not engine:
         raise RuntimeError("Docker did not report an engine ID.")
     return engine
+
+
+def memory() -> dict[str, float]:
+    """Docker stats reports binary sizes, with one line per running container."""
+    values = {}
+    stats = run("stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}")
+    for line in stats.splitlines():
+        match = re.match(r"^(\S+) ([0-9.]+)([KMGT]?)i?B ", line)
+        if not match:
+            raise RuntimeError("Unexpected output from docker stats.")
+        name, size, unit = match.groups()
+        values[name] = float(size) * 1024 ** (" KMGT".index(unit or " ") - 2)
+    return values

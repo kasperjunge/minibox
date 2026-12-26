@@ -126,21 +126,37 @@ def deploy(
 
 
 @app.command("list")
-def list_apps(json_output: Json = False):
+def list_apps(
+    stats: Annotated[bool, typer.Option("--stats", help="Sample live memory usage.")] = False,
+    json_output: Json = False,
+):
     """Show deployments, container status and memory limits including gateways."""
     with errors(json_output):
         capacity = docker.capacity()
-        rows = runtime.listing()
+        rows = runtime.listing(stats)
         if json_output:
             typer.echo(json.dumps(rows))
             return
         if not rows:
             out.print("No apps deployed. Start with homedeploy init.")
             return
-        table = Table("App", "Status", "Access", "Limit", "URL", box=None, padding=(0, 1))
+        table = Table(
+            "App",
+            "Status",
+            "Access",
+            "Used / limit" if stats else "Limit",
+            "URL",
+            box=None,
+            padding=(0, 1),
+        )
         for row in rows:
+            used = f"{row['used_mb']} / " if stats else ""
             table.add_row(
-                row["name"], row["status"], row["access"], f"{row['budget_mb']} MiB", row["url"]
+                row["name"],
+                row["status"],
+                row["access"],
+                f"{used}{row['budget_mb']} MiB",
+                row["url"],
             )
         out.print(table)
         out.print(

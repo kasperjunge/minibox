@@ -124,3 +124,15 @@ def test_failed_cloud_setup_removes_candidate():
     assert "DNS conflict" in cli("deploy", "--publish", "demo.example.org", fail=True)["error"]
     assert runtime.states() == []
     assert "down" in docker.compose.call_args.args
+
+
+def test_stats_uses_only_this_project():
+    cli("init", "hello")
+    live = cli("deploy")["project"]
+    docker.run.side_effect = [
+        f"{live} app running\n{live} gateway running",
+        f"other 10GiB / 12GiB\n{live}-app-1 48.5MiB / 128MiB\n{live}-gateway-1 512KiB / 64MiB",
+    ]
+    (row,) = cli("list", "--stats")
+    assert row["used_mb"] == 49.0
+    assert row["status"] == "running"
