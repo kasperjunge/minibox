@@ -11,7 +11,7 @@ CATALOG = {
 
 def describe(name: str) -> dict[str, str]:
     if name not in CATALOG:
-        raise ValueError("Unknown template. Run 'minibox templates' to see available starters.")
+        raise ValueError("Unknown template. Run 'minibox init --list' to see available starters.")
     return {
         "name": name,
         "description": CATALOG[name],

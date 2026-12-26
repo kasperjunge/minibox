@@ -270,3 +270,12 @@ def test_preview_preserves_preferences_and_reopened_tasks(tmp_path, monkeypatch)
     for flags in (["guide"], ["--export", str(tmp_path / "export.yaml")]):
         assert runner.invoke(app, ["setup", "--dry-run", *flags]).exit_code == 1
     assert not (tmp_path / "export.yaml").exists()
+
+
+def test_check_preserves_checkup_json_and_exit_code():
+    for fail in (False, True):
+        if fail:
+            docker.capacity.side_effect = RuntimeError("offline")
+        result = runner.invoke(app, ["check", "--json"])
+        assert result.exit_code == int(fail)
+        assert json.loads(result.output) == report(fail=fail)

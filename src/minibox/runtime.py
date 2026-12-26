@@ -45,7 +45,7 @@ def directory(name: str) -> Path:
 def state(name: str) -> dict:
     file = directory(name) / "state.json"
     if not file.exists():
-        raise ValueError(f"No deployment named {name}. Run 'minibox list'.")
+        raise ValueError(f"No deployment named {name}. Run 'minibox status'.")
     return json.loads(file.read_text())
 
 

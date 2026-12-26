@@ -26,6 +26,8 @@ def cli(*args, fail=False):
 
 def test_browse_without_creating_files():
     rows = cli("templates")
+    assert cli("init", "--list") == rows
+    assert "error" in cli("init", "--list", "--template", "focus", fail=True)
     assert {row["name"] for row in rows} == {"static", "links", "focus"}
     for row in rows:
         assert cli("templates", row["name"]) == row

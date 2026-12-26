@@ -125,7 +125,7 @@ def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
         "docker.ready",
         "Docker and Compose ready",
         not host["docker_error"],
-        "Start Docker Desktop and run minibox doctor on the host.",
+        "Start Docker Desktop and run minibox check on the host.",
     )
     add(
         "docker.capacity",

@@ -94,3 +94,40 @@ def test_dashboard_skipped_for_commands_and_help(report):
     assert result.exit_code == 2
     assert "after" in json.loads(result.output)["error"]
     dashboard.server.overview.assert_not_called()
+
+
+def test_public_command_discovery(report):
+    from typer.main import get_command
+
+    commands = get_command(app).commands
+    visible = [name for name, command in commands.items() if not command.hidden]
+    assert visible == [
+        "setup",
+        "init",
+        "deploy",
+        "open",
+        "logs",
+        "stop",
+        "status",
+        "check",
+        "connect",
+        "backup",
+        "server",
+    ]
+    help_text = runner.invoke(app, ["--help"]).output
+    for group in ("Get started", "Manage apps", "Manage your server", "Advanced"):
+        assert group in help_text
+    for command, related in {
+        "deploy": ["watch", "verify"],
+        "status": ["top"],
+        "open": ["tunnel"],
+        "backup": ["restore", "rollback"],
+        "server": ["headless"],
+        "check": ["doctor"],
+    }.items():
+        result = runner.invoke(app, [command, "--help"])
+        assert result.exit_code == 0
+        for name in related:
+            assert f"minibox {name}" in " ".join(result.output.split())
+            assert runner.invoke(app, [name, "--help"]).exit_code == 0
+    dashboard.server.overview.assert_not_called()

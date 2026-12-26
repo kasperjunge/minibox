@@ -67,7 +67,7 @@ def shell_target(name: str | None) -> tuple[str, str]:
             raise ValueError("No saved servers. Run 'minibox server add NAME ALIAS' first.")
         if len(servers) > 1:
             raise ValueError(
-                f"Choose a server with 'minibox ssh NAME'. Saved: {', '.join(servers)}"
+                f"Choose a server with 'minibox connect NAME'. Saved: {', '.join(servers)}"
             )
         name = servers[0]
     return name, ssh_alias(name)

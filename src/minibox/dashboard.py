@@ -96,7 +96,7 @@ def panel(out: Console, report: dict, *, mascot: bool) -> Panel:
     info = Text(host, style="bold")
     info.append(f"\nUptime {uptime(report['uptime_seconds'])}", style="dim")
     if report["docker_error"]:
-        info.append("\nDocker unavailable · run minibox doctor", style="yellow")
+        info.append("\nDocker unavailable · run minibox check", style="yellow")
     else:
         count = f"{running}/{len(apps)} running" if apps else "Idle"
         info.append(
@@ -122,7 +122,7 @@ def show(out: Console, report: dict, *, mascot: bool) -> None:
     out.print(panel(out, report, mascot=mascot))
     hint = "  minibox --help"
     if out.width >= 44:
-        hint += "  ·  minibox server status"
+        hint += "  ·  minibox status"
     out.print(hint, style="dim")
 
 

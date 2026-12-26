@@ -30,7 +30,7 @@ your Mac mini and install [uv](https://docs.astral.sh/uv/). From the repository 
 
 ```sh
 uv tool install --python 3.13 .
-minibox doctor
+minibox check
 cd ..
 ```
 
@@ -59,7 +59,7 @@ done. Your source files stay in place.
 <details>
 <summary><strong>Try a different starter or bring your own image</strong></summary>
 
-Run `minibox templates` to browse offline. Start each project in a fresh directory.
+Run `minibox init --list` to browse offline. Start each project in a fresh directory.
 
 | Start with | Run |
 | --- | --- |
@@ -117,8 +117,8 @@ when there are no deployments.
  notes     running   private    92 / 512 MiB
 ```
 
-Find URLs with `minibox list --stats`, read logs with `minibox logs focus`,
-or run `minibox checkup` for a health report.
+Find URLs with `minibox status --stats`, read logs with `minibox logs focus`,
+or run `minibox check` for a health report.
 
 Every command accepts `--json`. Use `minibox --help` to explore or
 `minibox --no-mascot` to give Mochi the day off.
@@ -132,7 +132,7 @@ and open a temporary tunnel to your saved Mac.
 minibox tunnel focus --server home --open
 ```
 
-Press Ctrl+C to disconnect. For a shell on the Mac, run `minibox ssh home`.
+Press Ctrl+C to disconnect. For a shell on the Mac, run `minibox connect home`.
 
 To share with others, stop the app before changing `access` in `minibox.yaml`.
 Follow the [hosting guide](docs/hosting.md) and preview with
@@ -214,7 +214,7 @@ Review the preview before using `--apply` and save the printed undo commands.
 <details>
 <summary><strong>Monitor apps, back up sources and test recovery</strong></summary>
 
-Run `minibox checkup --server home` to check a saved Mac. Operational issues
+Run `minibox check --server home` to check a saved Mac. Operational issues
 return a nonzero exit code. Settings marked for review are advisory.
 
 Run `minibox server audit` to review access and `minibox server schedule install`

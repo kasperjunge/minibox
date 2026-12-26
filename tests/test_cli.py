@@ -555,3 +555,10 @@ def test_remote_setup_checklist(ssh, monkeypatch):
     assert result["profile"] == "personal" and not result["goals"]["recovery"]
     assert "setup-plan.yaml" not in ssh.call_args.args[0][-1]
     assert ssh.call_args.kwargs["input"] == Path("copy.yaml").read_bytes()
+
+
+def test_public_commands_use_existing_remote_protocol(ssh):
+    docker.run.side_effect = None
+    docker.run.return_value = ""
+    assert cli("status", "--server", "home") == cli("list", "--server", "home") == []
+    assert cli("connect", "home") == cli("ssh", "home")

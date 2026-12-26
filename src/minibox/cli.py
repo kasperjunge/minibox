@@ -32,6 +32,7 @@ from .config import NAME, App
 app = typer.Typer(
     invoke_without_command=True,
     help="🐹 Host websites and apps on your Mac mini.",
+    epilog="Run minibox for the dashboard. Use minibox COMMAND --help for details.",
     pretty_exceptions_enable=False,
     add_completion=False,
 )
@@ -108,7 +109,7 @@ def errors(machine: bool):
         raise typer.Exit(1) from exc
 
 
-@app.command()
+@app.command(hidden=True)
 def hamster(
     once: Annotated[bool, typer.Option("--once", help="Play one loop and exit.")] = False,
     json_output: Json = False,
@@ -122,7 +123,7 @@ def hamster(
     animation.play(out, once)
 
 
-@app.command()
+@app.command(hidden=True)
 def templates(
     name: Annotated[str | None, typer.Argument(help="Show one starter.")] = None,
     json_output: Json = False,
@@ -144,10 +145,12 @@ def templates(
         out.print("Create a starter in this folder with minibox init --template NAME.")
 
 
-@app.command()
 def init(
     name: Annotated[str | None, typer.Argument(help="App name, defaults to this folder.")] = None,
-    template: Annotated[str | None, typer.Option(help="Starter from minibox templates.")] = None,
+    browse: Annotated[
+        bool, typer.Option("--list", help="List starter templates without creating files.")
+    ] = False,
+    template: Annotated[str | None, typer.Option(help="Starter from minibox init --list.")] = None,
     image: Annotated[
         str | None, typer.Option(help="Tagged Docker image. Omit for a static site.")
     ] = None,
@@ -156,6 +159,10 @@ def init(
 ):
     """Create minibox.yaml and a starter site, or configure a Docker image."""
     with errors(json_output):
+        if browse:
+            if name is not None or template is not None or image is not None or port != 8080:
+                raise ValueError("Use --list without app creation options.")
+            return templates(json_output=json_output)
         if template is not None and image is not None:
             raise ValueError("Choose either --template or --image.")
         default = re.sub("[^a-z0-9]+", "-", Path.cwd().name.lower()).strip("-")
@@ -183,7 +190,6 @@ def init(
         emit(fields, json_output, f"Created {MANIFEST} for {spec.name}. Run minibox deploy.")
 
 
-@app.command()
 def deploy(
     manifest: Annotated[Path, typer.Argument(help="Path to minibox.yaml.")] = default_manifest,
     data: Annotated[
@@ -264,21 +270,21 @@ def verify_site(row: dict, target: str | None) -> str:
     return reachability.describe(row["verification"], row["access"], retry)
 
 
-@app.command()
+@app.command(hidden=True)
 def verify(name: str, target: Target = None, json_output: Json = False):
     """Recheck a Cloudflare deployment from this computer without redeploying."""
     with errors(json_output):
         rows = remote.call(target, "list") if target is not None else runtime.listing()
         row = next((r for r in rows if r["name"] == name), None)
         if not row or row["access"] not in ("public", "protected"):
-            raise ValueError("Choose a public or protected deployment from 'minibox list'.")
+            raise ValueError("Choose a public or protected deployment from 'minibox status'.")
         if row["status"] != "running":
             raise RuntimeError(f"{name} is not running. Check 'minibox logs {name}'.")
         message = verify_site(row, target)
         emit(row, json_output, f"{name}  {row['url']}\n{message}")
 
 
-@app.command()
+@app.command(hidden=True)
 def watch(
     manifest: Annotated[Path, typer.Argument(help="Path to minibox.yaml.")] = default_manifest,
     data: Annotated[Path | None, typer.Option(help="Read-only data directory.")] = None,
@@ -314,7 +320,7 @@ def watch(
             return
 
 
-@app.command()
+@app.command(hidden=True)
 def ssh(
     name: Annotated[str | None, typer.Argument(help="Saved server name.")] = None,
     target: Annotated[str | None, typer.Option("--server", help="Alternative to NAME.")] = None,
@@ -334,11 +340,10 @@ def ssh(
             )
             return
         if not sys.stdin.isatty() or not sys.stdout.isatty():
-            raise ValueError("Run minibox ssh in a terminal or use --dry-run to preview.")
+            raise ValueError("Run minibox connect in a terminal or use --dry-run to preview.")
         remote.shell(alias)
 
 
-@app.command("open")
 def open_app(name: str, json_output: Json = False):
     """Open a running app on this Mac. With --json, only return its URL."""
     import webbrowser
@@ -349,7 +354,7 @@ def open_app(name: str, json_output: Json = False):
         docker.check_local()
         row = next((r for r in runtime.listing() if r["name"] == name), None)
         if row is None:
-            raise ValueError(f"No deployment named {name}. Run 'minibox list'.")
+            raise ValueError(f"No deployment named {name}. Run 'minibox status'.")
         runtime.check_engine(row)
         if row["status"] != "running":
             raise RuntimeError(f"{name} is not running. Check 'minibox logs {name}'.")
@@ -375,7 +380,7 @@ def open_app(name: str, json_output: Json = False):
         emit({"name": name, "url": url}, json_output, f"Opening {url}")
 
 
-@app.command()
+@app.command(hidden=True)
 def top(
     ctx: typer.Context,
     interval: Annotated[int, typer.Option(min=1, help="Seconds between samples.")] = 3,
@@ -386,7 +391,7 @@ def top(
     show_dashboard(json_output, mascot=ctx.obj["mascot"] and not no_mascot, interval=interval)
 
 
-@app.command("list")
+@app.command("list", hidden=True)
 def list_apps(
     stats: Annotated[bool, typer.Option("--stats", help="Sample live memory usage.")] = False,
     target: Target = None,
@@ -432,7 +437,6 @@ def list_apps(
         )
 
 
-@app.command()
 def logs(
     name: str,
     lines: Annotated[int, typer.Option(min=1, max=2000)] = 50,
@@ -460,7 +464,6 @@ def logs(
         emit({"name": name, "lines": result.splitlines()}, json_output, result or "No logs yet.")
 
 
-@app.command()
 def stop(name: str, json_output: Json = False):
     """Remove local containers and Serve route. Cloudflare DNS and credentials stay."""
     with errors(json_output), runtime.lock():
@@ -472,7 +475,7 @@ def stop(name: str, json_output: Json = False):
         emit(row, json_output, message)
 
 
-@app.command()
+@app.command(hidden=True)
 def doctor(json_output: Json = False):
     """Check Docker, memory and optional sharing tools on this Mac."""
     with errors(json_output):
@@ -496,7 +499,6 @@ def doctor(json_output: Json = False):
 
 
 server_app = typer.Typer(no_args_is_help=True, help="Prepare and inspect this Mac.")
-app.add_typer(server_app, name="server")
 Personal = Annotated[bool, typer.Option("--personal", help="Keep existing power preferences.")]
 
 
@@ -521,7 +523,6 @@ def guide_setup(target: str | None):
     return plan
 
 
-@app.command()
 def setup(
     action: Annotated[
         Literal["guide", "status", "next", "resume", "check"], typer.Argument()
@@ -589,7 +590,7 @@ def setup(
         emit(report, json_output, message)
 
 
-@app.command()
+@app.command(hidden=True)
 def checkup(personal: Personal = False, target: Target = None, json_output: Json = False):
     """Check local app health, resources and host settings without changing them."""
     from . import checkup as health
@@ -885,7 +886,6 @@ def server_cleanup(name: str, apply: Apply = False, json_output: Json = False):
         emit(report, json_output, f"{report.get('project', name)}  {report['status']}")
 
 
-@app.command()
 def backup(output: Path, manifest: Path = default_manifest, json_output: Json = False):
     """Save a source manifest and static files. Excludes images and mounted data."""
     with errors(json_output):
@@ -893,7 +893,7 @@ def backup(output: Path, manifest: Path = default_manifest, json_output: Json = 
         emit(report, json_output, f"Saved {report['name']} to {output} ({report['bytes']} bytes)")
 
 
-@app.command()
+@app.command(hidden=True)
 def restore(file: Path, destination: Path, json_output: Json = False):
     """Unpack a trusted backup into a new directory without deploying."""
     with errors(json_output):
@@ -901,7 +901,7 @@ def restore(file: Path, destination: Path, json_output: Json = False):
         emit(report, json_output, f"Restored {report['name']} into {destination}")
 
 
-@app.command()
+@app.command(hidden=True)
 def rollback(
     name: str,
     file: Path,
@@ -999,7 +999,9 @@ def server_recovery(
 
 
 lima_app = typer.Typer(no_args_is_help=True, help="Experimental loopback-only Lima VM.")
-app.add_typer(lima_app, name="headless", help="Experimental local apps before desktop sign-in.")
+app.add_typer(
+    lima_app, name="headless", hidden=True, help="Experimental local apps before desktop sign-in."
+)
 app.add_typer(lima_app, name="lima", hidden=True)
 
 
@@ -1038,7 +1040,7 @@ lima_app.command("checkup")(checkup)
 lima_app.command("recovery")(server_recovery)
 
 
-@app.command("tunnel")
+@app.command("tunnel", hidden=True)
 @lima_app.command("tunnel")
 def tunnel_app(
     name: str,
@@ -1086,3 +1088,55 @@ def tunnel_app(
             return
     err.print("SSH tunnel disconnected.")
     raise typer.Exit(1)
+
+
+# Keep the public help order independent of implementation and compatibility aliases.
+START = "Get started"
+APPS = "Manage apps"
+HOST = "Manage your server"
+ADVANCED = "Advanced"
+
+app.command(rich_help_panel=START, short_help="Prepare your Mac. Use setup guide to choose goals.")(
+    setup
+)
+app.command(rich_help_panel=START, short_help="Create an app or browse templates with --list.")(
+    init
+)
+app.command(
+    rich_help_panel=START,
+    short_help="Deploy or update an app. Local by default.",
+    epilog="Use minibox watch for local edits or minibox verify NAME to recheck a Cloudflare site.",
+)(deploy)
+app.command(
+    "open",
+    rich_help_panel=APPS,
+    short_help="Open an app deployed on this Mac.",
+    epilog="For a remote loopback app use minibox tunnel NAME --server ALIAS --open.",
+)(open_app)
+app.command(rich_help_panel=APPS)(logs)
+app.command(rich_help_panel=APPS, short_help="Stop an app and remove its local services.")(stop)
+app.command(
+    "status",
+    rich_help_panel=HOST,
+    short_help="List apps, URLs and resource limits.",
+    epilog="Run minibox top for a live dashboard or minibox server status for host resources.",
+)(list_apps)
+app.command(
+    "check",
+    rich_help_panel=HOST,
+    short_help="Check app health and Mac settings.",
+    epilog="Use minibox doctor for Docker tools, minibox verify NAME for Cloudflare or minibox server test NAME for manual checks.",
+)(checkup)
+app.command("connect", rich_help_panel=HOST, short_help="Open an SSH shell on a saved Mac.")(ssh)
+app.command(
+    rich_help_panel=ADVANCED,
+    short_help="Save a manifest and static files.",
+    epilog="Excludes images and mounted data. See minibox restore --help and minibox rollback --help.",
+)(backup)
+app.add_typer(
+    server_app,
+    name="server",
+    rich_help_panel=ADVANCED,
+    help="Configure hosts, monitoring and recovery.",
+    epilog="For experimental before-login hosting see minibox headless --help.",
+)

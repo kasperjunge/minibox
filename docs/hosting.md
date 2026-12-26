@@ -23,7 +23,7 @@ minibox deploy
 ```
 
 A new local site gets a provisional port during preview. When `url_provisional`
-is true, use the URL from the actual deployment or `minibox list`.
+is true, use the URL from the actual deployment or `minibox status`.
 
 The app must listen on all container interfaces and return HTTP 2xx or 3xx
 at `/`. Rebuild or pull before redeploying a changed tag. Prefer digests for
