@@ -14,12 +14,18 @@ from . import server
 from .config import default_manifest
 
 
-def snapshot() -> dict:
-    report = server.overview(stats=True)
+def metrics() -> dict:
+    report = {}
     report["model"] = server.read("/usr/sbin/sysctl", "-n", "hw.model") or None
     report["chip"] = server.read("/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string") or None
     report["cpu_percent"] = psutil.cpu_percent(interval=0.2)
     report["memory_percent"] = psutil.virtual_memory().percent
+    return report
+
+
+def snapshot() -> dict:
+    report = server.overview(stats=True)
+    report.update(metrics())
     report["next"] = next_action(report)
     return report
 

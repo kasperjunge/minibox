@@ -108,6 +108,18 @@ previews just idle sleep. Substitute `autorestart` for power recovery.
 
 ## Dashboard
 
+Run `minibox ui` on your Mac to open a read-only dashboard in your browser.
+It checks apps locally and refreshes resources and recommendations every
+30 seconds. Compose links open health endpoints. Public access still needs
+verification from another device.
+
+The dashboard listens only on loopback. Keep the temporary URL private.
+Use `minibox ui --no-open` to print it, or `minibox ui --json` for one sample
+without starting a server. Press Ctrl+C in Terminal to stop the dashboard.
+See the [dashboard plan](docs/dashboard-plan.md) for future iterations.
+
+### Terminal dashboard
+
 Run `minibox` for a snapshot or `minibox status --watch` to watch live. Mochi naps
 when there are no deployments. `minibox status --json` returns one host
 snapshot with an `apps` array. Use `minibox list --json` for a flat inventory.

@@ -1,0 +1,42 @@
+# Minibox web dashboard
+
+A home screen for a Mac mini. Help owners answer three questions quickly.
+Is the server healthy? Where are my apps? What needs attention?
+
+Keep the CLI and agent skill responsible for operations. Share host observations,
+health rules and setup tasks across interfaces. Keep the management UI private.
+A public status page would be a separate product decision.
+
+## Iterations
+
+- [x] **1. Local dashboard.** Run `minibox ui` on demand. Open a browser on
+  loopback, show resources, apps, safe links, health and reviews, and refresh
+  automatically. Support empty, degraded, offline and stale states. Bundle
+  the page and Mochi with Python. Stop with Ctrl+C.
+- [ ] **2. App details.** Explain limits, access, runtime ownership and failed
+  checks. Evaluate opt-in, bounded, redacted logs before exposing any output.
+- [ ] **3. Remote dashboard.** Open `minibox ui --server home` on the laptop
+  over trusted SSH. Distinguish client and server loopback addresses.
+- [ ] **4. Setup assistant.** Follow the existing checklist as the user or
+  agent works. Show prerequisites, manual handoffs and verified progress.
+- [ ] **5. Persistent hosting.** Optional background service with private
+  Tailscale access, explicit authorization, uninstall and recovery tests.
+- [ ] **6. Activity.** Record deployments, incidents, recovery and agent actions
+  locally with bounded retention. Distinguish observed events from inference.
+- [ ] **7. Management, if needed.** Evaluate against daily use. Require
+  authentication, scoped actions, previews and confirmation before writes.
+
+## Acceptance
+
+Test without Docker or external requests by default. Check the installed
+wheel separately on a live Mac. Verify compact screens, failed refresh,
+Compose links and shutdown. A passing local check does not establish public
+reachability. Avoid shell access, secrets, file editors and a second app model.
+
+## Iteration 1 verification
+
+Offline tests cover session boundaries, read-only requests, CLI modes and
+snapshot errors. A temporary wheel installation displayed three healthy apps
+on a live Mac. Headless Chrome checked desktop and compact widths, with
+simulated failure, recovery, empty and Docker-offline responses. The server
+was stopped after testing. No deployment or sharing changes.

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Minibox · Server overview</title>
+    <link rel="icon" href="mochi.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <strong class="brand"
+          ><svg viewBox="0 0 32 32" width="32" aria-hidden="true">
+            <rect
+              x="2"
+              y="5"
+              width="28"
+              height="22"
+              rx="6"
+              fill="#ffb34e"
+              stroke="currentColor"
+              stroke-width="2.5"
+            />
+            <path
+              d="M8 13l4 4-4 4m8 0h7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+            /></svg
+          >minibox</strong
+        >
+        <span class="local">This Mac</span>
+        <span id="time">Connecting…</span>
+        <button type="button" id="refresh">
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.3"
+            aria-hidden="true"
+          >
+            <path d="M20 5v6h-6M20 11a8 8 0 10-1 6" /></svg
+          >Refresh
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <p id="error" role="alert" hidden></p>
+      <section id="hero">
+        <div>
+          <div class="eyebrow" id="machine">Server overview</div>
+          <h1 aria-live="polite" id="summary">Checking your Mac…</h1>
+          <p id="details">Reading Docker and local health checks.</p>
+        </div>
+        <img
+          src="mochi.png"
+          alt="Mochi peeking out of a Mac mini"
+          width="154"
+          height="154"
+        />
+      </section>
+      <div id="report" hidden>
+        <div id="metrics"></div>
+        <section>
+          <h2>Apps <span id="count"></span></h2>
+          <div id="apps" class="box"></div>
+          <p class="note">
+            Checks run on this Mac. Shared routes and sign-in still need a
+            separate test.
+          </p>
+        </section>
+        <section id="attention" hidden>
+          <h2>Needs attention</h2>
+          <ul class="box" id="issues"></ul>
+        </section>
+        <details class="box" id="recommendations">
+          <summary>Things to review <span id="total"></span></summary>
+          <ul id="review"></ul>
+        </details>
+      </div>
+      <footer>
+        Read-only dashboard · Refreshes every 30 seconds · Ctrl+C in Terminal to
+        stop
+      </footer>
+    </main>
+  </body>
+</html>

@@ -8,7 +8,7 @@ import typer
 from typer.core import TyperGroup
 
 from .commands import apps, backups, headless, host, setup
-from .commands.common import Json, errors, out
+from .commands.common import HOST, Json, errors, out
 
 
 class MiniboxGroup(TyperGroup):
@@ -101,6 +101,25 @@ def top(
 # Registration order determines the order of the public help panels.
 setup.register(app)
 apps.register(app)
+
+
+@app.command("ui", rich_help_panel=HOST)
+def web_dashboard(
+    no_open: Annotated[
+        bool, typer.Option("--no-open", help="Print the local URL without opening a browser.")
+    ] = False,
+    json_output: Json = False,
+):
+    """Open a read-only dashboard on this Mac. JSON returns one snapshot."""
+    from . import ui
+
+    with errors(json_output):
+        if json_output:
+            typer.echo(json.dumps(ui.snapshot()))
+        else:
+            ui.serve(not no_open)
+
+
 host.register(app)
 backups.register(app)
 headless.register(app)
