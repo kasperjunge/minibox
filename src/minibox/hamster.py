@@ -1,6 +1,5 @@
 """A tiny, terminal-native Mochi. Two square pixels fit in each character cell."""
 
-import math
 import time
 from itertools import count
 
@@ -8,89 +7,111 @@ from rich.console import Console
 from rich.live import Live
 from rich.text import Text
 
-FRAMES = 16
-FPS = 12
+FRAMES = 24
+FPS = 8
 
-# Gold coat, cream blaze and cheeks, pink ears and paws.
+# Adapted from docs/assets/mochi.png. Dots show the terminal background.
 MOCHI = (
-    "        ####   ##",
-    "       #oooo# #oo#",
-    "       #opp#o#oooc#",
-    "      ##opp#oooccro#",
-    "    ##oo##ooooccooo#",
-    "   #oooooooooocoo###",
-    "  #oooooooooooooo#w##",
-    "  #ooooooooooccoo###c#",
-    " #ooooooooocccppcccccp",
-    "##ooooooooccccppcccc#",
-    "c#ooooooccccccccccc#",
-    "##ooooccccccccc####",
-    "  #rrrccccc####",
-    "   ########",
+    "..........####....................####..........",
+    "........##oooo##................##oooo##........",
+    ".......#oooooooo#..............#oooooooo#.......",
+    "......#ooo###oooo#...######...#oooo###ooo#......",
+    "......#oo#ppp#ooo####oooccc####ooo#ppp#oo#......",
+    ".....#oo#ppppp#oo#oooooocccoooo#oo#pppp#oo#.....",
+    ".....#oopppppp#o#oooooocccoooooo#o#pppppoo#.....",
+    ".....#oopppppp##ooooooccccooooooo##pppppoo#.....",
+    ".....#ooppppp#oooooooccccooooooooo#pppppoo#.....",
+    "......#ooppp#ooooooooccccccccoooooo#pppoo#......",
+    "......#ooppp#oooooooccccccccooooooo#pppoo#......",
+    ".......#oo##oooooooooooocccooooooooo##oo#.......",
+    "........###oooooooooooocccooooooooooo###........",
+    ".......##oooooooooooooocccooooooooooooo##.......",
+    ".......#oooooooo###ooooccoooo###oooooooo#.......",
+    "......#oooooooo##w#ooocoooooo##w#oooooooo#......",
+    ".....#ooooccooo####oooooooooo####oooccoooo#.....",
+    "....#occcccccco####ooooccoooo####occcccccco#....",
+    "...#ooccccccccc####ooccccccoo####cccccccccoo#...",
+    "...#occccccccccc##oocccppcccoo##ccccccccccco#...",
+    "..#occccccppppcccccccccc#cccccccccppppcccccco#..",
+    "..#ccccccppcpccccccc#ccc#cc#cccccpccpcccccccc#..",
+    "..#cccccccccccccccccc###c##cccccccccccccccccc#..",
+    "..#cccccccccccccccccccccccccccccccccccccccccc#..",
+    "..#cccccccccccccccccccccccccccccccccccccccccc#..",
+    "...#cccccccccccccccccccccccccccccccccccccccc#...",
+    "...#cccccccccccccccccccccccccccccccccccccccc#...",
+    "..#s#tcccccccc####cccccccccccc####cccccccct#s#..",
+    ".#s###ctccccc#pppp#cccccccccc#pppp#cccccct###s#.",
+    "#s#####ttttt#pppppp#tcccccct#pppppp#ttttt#####s#",
+    "#l######tttt#pppppp#tttttttt#pppppp#tttt######l#",
+    "#lls#########prpprp##########prpprp#########sll#",
+    "#slllllllllll#rppr#ssssssssss#rppr#llllllllllls#",
+    "#sssllllllllll####llllllllllll####llllllllllsss#",
+    "#ssssssssssssssssssssssssssssssssssssssssssssss#",
+    "#ssssssssssssssssssssssssssssssssssssssssssssss#",
+    "#ssssssssssssssssssssssssssssssssssssssssssssss#",
+    "#ssssssssssssssssssssssssssssssssssssssssssssss#",
+    "#ssssss####ss#####ssssssssssssssssssssgggssssss#",
+    "#ssssss####ss#####sssssssssssssssssssssgsssssss#",
+    "##ssssssssssssssssssssssssssssssssssssssssssss##",
+    ".##ssssssssssssssssssssssssssssssssssssssssss##.",
+    "...#ssssssssssssssssssssssssssssssssssssssss#...",
+    "....########################################....",
+    ".....######################################.....",
 )
 COLORS = {
-    "#": "#512c29",
-    "o": "#ffae42",
-    "r": "#ef802b",
-    "c": "#fff0ce",
+    "#": "#36190f",
+    "o": "#ffa93e",
+    "c": "#ffedce",
+    "t": "#ffcf85",
     "p": "#ff8691",
+    "r": "#b45148",
     "w": "#ffffff",
-    "t": "#299b9f",
-    "m": "#93f6dd",
-    "s": "#b7bfce",
-    "d": "#586079",
+    "s": "#b6b8c2",
+    "l": "#ededf5",
     "g": "#39e790",
+    "h": "#ff5476",
 }
+WIDTH = len(MOCHI[0])
+HEIGHT = (len(MOCHI) + 1) // 2
 
 
 def pixels(step: int) -> list[list[str]]:
-    grid = [[" "] * 33 for _ in range(36)]
+    step %= FRAMES
+    grid = [list(row.replace(".", " ")) for row in MOCHI]
+    if step in (7, 8):
+        for x in (15, 29):
+            for y, row in enumerate(("oooo", "oooo", "o##o", "#oo#", "cccc", "cccc"), 14):
+                grid[y][x : x + 4] = row
 
-    def draw(x: int, y: int, row: str):
-        for i, pixel in enumerate(row):
-            if pixel != " ":
-                grid[y][x + i] = pixel
+    # Breathe through the cheeks while the paws stay on the rim.
+    if 5 <= step < 16:
+        grid.insert(24, grid[24].copy())
+    else:
+        grid.insert(0, [" "] * WIDTH)
 
-    draw(4, 30, "wwwwwwwwwwwwwwwwwwwwwwwww")
-    draw(3, 31, "sssssssssssssssssssssssssss")
-    draw(3, 32, "sssdddssdddssssssssssssgsss")
-    draw(4, 33, "ddddddddddddddddddddddddd")
-    draw(7, 34, "ddddddddddddddddddd")
-
-    # The bottom of the wheel travels left under the runner.
-    for y in range(31):
-        for x in range(33):
-            radius = math.hypot(x - 16, y - 15)
-            if 13.5 <= radius < 15.5:
-                grid[y][x] = "t"
-    for tick in range(8):
-        angle = math.tau * (tick / 8 + step / FRAMES / 4)
-        x = round(16 + 14.5 * math.cos(angle))
-        y = round(15 + 14.5 * math.sin(angle))
-        grid[y][x] = "m" if tick % 2 else "w"
-
-    stride = step % 8
-    lift = (stride // 2) % 2
-    draw(7 - step % 4, 14 - lift, "mmm")
-    draw(7 - step % 4, 16 - lift, "mm")
-    for i, row in enumerate(MOCHI):
-        draw(5, 11 - lift + i, row)
-    # Opposite paws reach forward and push back in alternating half-strides.
-    reach = (2, 1, 0, -1, -2, -1, 0, 1)[stride]
-    for x, offset in ((10, reach), (18, -reach)):
-        foot = x + offset
-        floor = round(15 + math.sqrt(13**2 - (foot + 1 - 16) ** 2))
-        y = floor - lift
-        draw(x + offset // 2, 23 - lift, "#oo#")
-        for leg in range(24 - lift, y):
-            draw(foot, leg, "#oo#")
-        draw(foot, y - 1, "#pp#")
-        draw(foot, y, " ##")
+    # A little heart rises beside the ear.
+    if 9 <= step <= 20:
+        heart = (" h h ", "hhhhh", "hhhhh", " hhh ", "  h  ")
+        if step in (9, 10, 19, 20):
+            heart = (" h h ", " hhh ", "  h  ")
+        for y, row in enumerate(heart, (20 - step) // 2):
+            grid[y][-5:] = row
     return grid
 
 
-def frame(step: int) -> Text:
+# Drop low-detail rows and columns to keep the highlights, nose and ports legible.
+SKIP_X = {2, 5, 8, 11, 14, 16, 19, 22, 25, 28, 30, 33, 36, 39, 42}
+SKIP_Y = {2, 6, 9, 12, 14, 24, 26, 30, 36, 38}
+
+
+def frame(step: int, compact: bool = False) -> Text:
     grid = pixels(step)
+    if compact:
+        grid = [
+            [pixel for x, pixel in enumerate(row) if x not in SKIP_X]
+            for y, row in enumerate(grid)
+            if y not in SKIP_Y
+        ]
     result = Text(no_wrap=True)
     for y in range(0, len(grid), 2):
         if y:
@@ -109,17 +130,26 @@ def frame(step: int) -> Text:
 
 def play(out: Console, once: bool) -> None:
     if not out.is_terminal or out.is_dumb_terminal:
-        out.print("Mochi is running the wheel. (='.'=)")
+        out.print("Mochi is peeking out of the Mac mini. (='.'=)")
         return
-    frames = [frame(step) for step in range(FRAMES)]
+    frames = {}
     try:
         with Live(console=out, auto_refresh=False, transient=True) as live:
             for step in range(FRAMES) if once else count():
-                if out.width < 33 or out.height < 19 or not out.color_system or out.no_color:
-                    wheel = "|/-\\"[step % 4]
-                    art = Text(f"{wheel} (='.'=)  Mochi"[: out.width])
+                compact = out.width < WIDTH or out.height <= HEIGHT
+                if (
+                    out.width < WIDTH - len(SKIP_X)
+                    or out.height <= HEIGHT - len(SKIP_Y) // 2
+                    or not out.color_system
+                    or out.no_color
+                ):
+                    face = "(=^.^=)" if step % FRAMES in (7, 8) else "(='.'=)"
+                    art = Text(f"{face}  Mochi"[: out.width])
                 else:
-                    art = frames[step % FRAMES]
+                    index = (step % FRAMES, compact)
+                    if index not in frames:
+                        frames[index] = frame(*index)
+                    art = frames[index]
                 live.update(art, refresh=True)
                 time.sleep(1 / FPS)
     except KeyboardInterrupt:

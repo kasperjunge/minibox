@@ -78,7 +78,7 @@ def hamster(
     once: Annotated[bool, typer.Option("--once", help="Play one loop and exit.")] = False,
     json_output: Json = False,
 ):
-    """Watch Mochi run on the wheel. Press Ctrl+C to stop."""
+    """Watch Mochi peek out of a Mac mini. Press Ctrl+C to stop."""
     from . import hamster as animation
 
     if json_output:
