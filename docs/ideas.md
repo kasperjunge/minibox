@@ -7,12 +7,16 @@ Temporary project tracker · Started 2026-12-26
 <img src="assets/mochi.png" width="192" alt="Mochi, a golden hamster with a cream lightning bolt, peeking out of a silver Mac mini">
 
 - [x] Draw [Mochi’s first portrait](assets/mochi.png) as a transparent PNG.
-- [ ] Check the portrait at small sizes on light and dark backgrounds.
+- [x] Check the portrait at 32 and 96 pixels on light and dark backgrounds.
 - [ ] Add the chosen portrait to the README.
-- [ ] Draw Mochi asleep when no apps are deployed.
-- [ ] Draw Mochi running on a wheel during deployment.
-- [ ] Draw Mochi celebrating a successful deployment.
-- [ ] Give Mochi a hard hat for maintenance.
+- [x] Animate Mochi asleep when no apps are deployed.
+- [x] Animate Mochi running on a wheel during deployment.
+- [x] Animate Mochi celebrating a successful deployment.
+- [x] Give Mochi a hard hat and a moving wrench for maintenance.
+
+| Idle | Deploying | Success | Maintenance |
+| :--: | :--: | :--: | :--: |
+| <img src="assets/mochi-sleep.gif" width="128" alt="Mochi napping"> | <img src="assets/mochi-deploy.gif" width="128" alt="Mochi running on a wheel"> | <img src="assets/mochi-success.gif" width="128" alt="Mochi jumping through confetti"> | <img src="assets/mochi-maintenance.gif" width="128" alt="Mochi turning a wrench"> |
 
 Keep terminal artwork optional. Keep JSON output free of decoration.
 
