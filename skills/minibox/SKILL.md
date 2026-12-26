@@ -42,6 +42,17 @@ access, system startup changes and possible FileVault unlock first. Use
 `minibox headless` commands for those apps. Existing deployments stay on their
 original runtime.
 
+## First use and daily checks
+
+On the hosting Mac, `minibox --json` shows container status and a suggested
+`next` action. Treat it as guidance. Use `minibox check` for local health
+and `minibox status` for URLs. Running containers do not prove reachability.
+
+For a requested first demo, use `minibox init --template focus` in a fresh
+directory named `focus` after checking the name is unused. Follow the preview
+and deployment steps below. Verify with `minibox check focus` and offer
+`minibox open focus` on the Mac. Leave sharing and power changes optional.
+
 ## Prepare the app
 
 Inspect `minibox.yaml` or the legacy `homedeploy.yaml` before initializing.

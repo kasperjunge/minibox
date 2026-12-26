@@ -46,13 +46,18 @@ def test_site(tmp_path, monkeypatch):
             time.sleep(0.1)
         pytest.fail("Edited content was not served within two seconds")
 
-    run("init", name)
+    assert run()["next"]["command"] == "minibox init --template focus"
+    run("init", name, "--template", "focus")
+    assert run()["next"]["command"] == "minibox deploy --dry-run --json"
     run("backup", "original.backup")
     try:
         assert run("deploy", "--dry-run")["access"] == "local"
         row = run("deploy")
         assert run("list")[0]["status"] == "running"
-        assert name.encode() in page(row)
+        assert run()["next"]["command"] == f"minibox open {name}"
+        assert run("open", name, "--dry-run")["url"] == row["url"]
+        assert run("check", name)["http"] == "passed"
+        assert f"{name} · Focus".encode() in page(row)
         index = site / "public/index.html"
         index.write_text("replacement")
         wait_for_edit(row, b"replacement")
@@ -69,5 +74,6 @@ def test_site(tmp_path, monkeypatch):
         assert not run("server", "monitor", "--require", name, "--min-free-gib", "0")["issues"]
     finally:
         if runtime.states():
+            run("stop", name, "--dry-run")
             run("stop", name)
     assert not run("list")

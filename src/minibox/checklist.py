@@ -232,7 +232,7 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
         "apps.first",
         "Deploy a first app",
         bool(engine.apps),
-        "Choose a project or starter. Preview with minibox deploy --dry-run --json before deploying.",
+        "In a fresh directory run minibox init --template focus. Preview with minibox deploy --dry-run --json before deploying.",
         requires=("docker.capacity",),
     )
     apps = sorted(engine.apps, key=lambda a: a.name)

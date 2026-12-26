@@ -131,3 +131,32 @@ def test_public_command_discovery(report):
             assert f"minibox {name}" in " ".join(result.output.split())
             assert runner.invoke(app, [name, "--help"]).exit_code == 0
     dashboard.server.overview.assert_not_called()
+
+
+def test_first_app_progression(report, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    report["apps"] = []
+    first = runner.invoke(app, [])
+    assert "minibox init --template focus" in first.output
+    assert "CPU" not in first.output
+    assert runner.invoke(app, ["init", "--template", "focus"]).exit_code == 0
+    assert "minibox deploy --dry-run --json" in runner.invoke(app, []).output
+    (tmp_path / "minibox.yaml").rename(tmp_path / "homedeploy.yaml")
+    assert dashboard.snapshot()["next"]["command"] == "minibox deploy --dry-run --json"
+    report["docker_error"] = "offline"
+    assert dashboard.snapshot()["next"]["command"] == "minibox check"
+
+
+def test_next_action_uses_observations_only(report):
+    assert (
+        json.loads(runner.invoke(app, ["--json"]).stdout)["next"]["command"] == "minibox open blog"
+    )
+    report["apps"].append(dict(report["apps"][0], name="notes", access="private"))
+    assert dashboard.snapshot()["next"]["command"] == "minibox status"
+    report["apps"][1]["status"] = "degraded"
+    assert dashboard.snapshot()["next"]["command"] == "minibox logs notes"
+    report["docker_error"] = "offline"
+    assert dashboard.snapshot()["next"]["command"] == "minibox check"
+    report.update(docker_error=None, disk_free_gib=3)
+    report["apps"].pop()
+    assert dashboard.snapshot()["next"]["command"] == "minibox check"

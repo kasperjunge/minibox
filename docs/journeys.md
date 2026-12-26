@@ -33,7 +33,7 @@ from the right device. A running container alone cannot confirm public access.
   SSH, private sharing, domains and recovery, and import/export preferences.
 - [x] **3. Agent-led setup.** Teach the skill to resume the plan, preview
   scoped changes, handle authorization, verify and hand back manual steps.
-- [ ] **4. Landing page.** Propose GitHub Pages at `minibox.kasperjunge.com`.
+- [x] **4. Landing page.** Propose GitHub Pages at `minibox.kasperjunge.com`.
   Show Mochi, a real deployment, four starting points and self-guided or AI setup.
   Connect the planner to the CLI without requiring an account.
 - [ ] **5. First deployment.** Guide a starter or existing project through
@@ -54,3 +54,14 @@ For live acceptance, walk a fresh Mac through setup, reconnect from a laptop,
 verify the chosen audience and run a planned restart drill. Separately test an
 existing server without disturbing unmanaged workloads. Track hands-on checks
 in the [server roadmap](server-plan.md).
+
+## Landing page
+
+Open [index.html](index.html) directly for a local preview. The planner
+generates YAML, commands and an agent prompt in the browser. No build or
+account is required. The Gammeldansk example links to a separate live site.
+
+Before publishing, push the CLI revision with setup preview support and the
+updated skill so the installation instructions work. For GitHub Pages use
+the main branch's docs folder. Verify the default Pages URL and downloads
+before connecting a custom domain. Publishing and DNS are separate steps.

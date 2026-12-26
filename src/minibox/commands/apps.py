@@ -69,7 +69,9 @@ def init(
         spec = App(name=name or default, image=image, port=port)
         existing = default_manifest()
         if existing.exists():
-            raise ValueError(f"{existing} already exists. Edit it or run 'minibox deploy'.")
+            raise ValueError(
+                f"{existing} already exists. Preview with minibox deploy --dry-run --json."
+            )
         fields = {"name": spec.name, "access": "local"}
         if image:
             fields.update(image=image, port=port)
@@ -87,7 +89,11 @@ def init(
                     f.write(page)
         with MANIFEST.open("x") as f:
             yaml.safe_dump(fields, f, sort_keys=False)
-        emit(fields, json_output, f"Created {MANIFEST} for {spec.name}. Run minibox deploy.")
+        emit(
+            fields,
+            json_output,
+            f"Created {MANIFEST} for {spec.name}. Preview with minibox deploy --dry-run --json.",
+        )
 
 
 def deploy(
@@ -138,8 +144,12 @@ def deploy(
             if row.get("url_provisional"):
                 message += " (provisional port, use the URL printed after deployment)"
             message += f"\nImage: {row['image']}\nRead-only data: {row['data'] or 'none'}"
+            if not receive and row["access"] == "local":
+                message += "\nReview the plan, then repeat without --dry-run."
         elif row["domain"] and not receive:
             message += "\nConnector ready.\n" + verify_site(row, target)
+        elif not receive and target is None and not lima.active.get() and row["access"] == "local":
+            message += f"\nOpen on this Mac with minibox open {row['name']}."
         if target is not None:
             row["server"] = target
             message = f"Server {target} (loopback URLs open on that server)\n{message}"

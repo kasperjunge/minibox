@@ -30,18 +30,26 @@ your Mac mini and install [uv](https://docs.astral.sh/uv/). From the repository 
 
 ```sh
 uv tool install --python 3.13 .
-minibox check
+minibox
 cd ..
 ```
 
-Deploy a 25-minute focus timer from a built-in template.
+The dashboard suggests one next step. If Docker is unavailable, run
+`minibox check`. For optional power, SSH and recovery checks, run
+`minibox setup guide`. Otherwise try a local 25-minute focus timer.
 
 ```sh
 mkdir focus && cd focus
 minibox init --template focus
 minibox deploy --dry-run --json
+```
+
+Check that access is local and the name is unused. Then run
+
+```sh
 minibox deploy
 minibox open focus
+minibox
 ```
 
 The preview port is provisional. `minibox open focus` opens the final URL.
@@ -109,17 +117,21 @@ snapshot with an `apps` array. Use `minibox list --json` for a flat inventory.
  ( • ᴥ • )   Uptime 2d 4h 18m
  ╰─ᵕ──ᵕ─╯    Docker ready · 2/2 running
 
+ App       Status    Access     Used / limit
+ focus     running   local      48 / 192 MiB
+ notes     running   private    92 / 512 MiB
+
  CPU     ██░░░░░░░░░░  17%
  Memory  ███████░░░░░  58%  16 GiB total
  Disk    ████░░░░░░░░  33%  153 GiB free
 
- App       Status    Access     Used / limit
- focus     running   local      48 / 192 MiB
- notes     running   private    92 / 512 MiB
+ See app URLs
+ minibox status
 ```
 
-Find URLs with `minibox status`, read logs with `minibox logs focus`,
-or run `minibox check` for a health report.
+Running means the containers are up. The dashboard makes no HTTP requests.
+Run `minibox check` for a health report or `minibox logs focus` to investigate.
+`minibox --json` includes the suggested command and its reason under `next`.
 
 Use `minibox --help` to explore or `minibox --no-mascot` to give Mochi the day off.
 

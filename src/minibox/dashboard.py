@@ -11,6 +11,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import server
+from .config import default_manifest
 
 
 def snapshot() -> dict:
@@ -19,7 +20,33 @@ def snapshot() -> dict:
     report["chip"] = server.read("/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string") or None
     report["cpu_percent"] = psutil.cpu_percent(interval=0.2)
     report["memory_percent"] = psutil.virtual_memory().percent
+    report["next"] = next_action(report)
     return report
+
+
+def next_action(report: dict) -> dict[str, str]:
+    """Suggest one local action without probing apps or refreshing setup."""
+    apps = report["apps"]
+    if report["docker_error"]:
+        return {"reason": "Check Docker Desktop", "command": "minibox check"}
+    for app in apps:
+        if app["status"] != "running":
+            return {
+                "reason": "Inspect the first unavailable app",
+                "command": f"minibox logs {app['name']}",
+            }
+    if report["disk_free_gib"] < 5:
+        return {"reason": "Low disk space", "command": "minibox check"}
+    if not apps:
+        if default_manifest().is_file():
+            return {"reason": "Preview this project", "command": "minibox deploy --dry-run --json"}
+        return {
+            "reason": "Try a local timer in a fresh directory",
+            "command": "minibox init --template focus",
+        }
+    if len(apps) == 1 and apps[0]["access"] == "local":
+        return {"reason": "Open on this Mac", "command": f"minibox open {apps[0]['name']}"}
+    return {"reason": "See app URLs", "command": "minibox status"}
 
 
 def uptime(seconds: int | None) -> str:
@@ -50,8 +77,6 @@ def resources(report: dict, width: int) -> Table:
 
 
 def deployments(apps: list[dict], width: int) -> Table | Text:
-    if not apps:
-        return Text("No apps deployed. Start with minibox init.")
     table = Table(
         "App",
         "Status",
@@ -96,9 +121,9 @@ def panel(out: Console, report: dict, *, mascot: bool) -> Panel:
     info = Text(host, style="bold")
     info.append(f"\nUptime {uptime(report['uptime_seconds'])}", style="dim")
     if report["docker_error"]:
-        info.append("\nDocker unavailable · run minibox check", style="yellow")
+        info.append("\nDocker unavailable", style="yellow")
     else:
-        count = f"{running}/{len(apps)} running" if apps else "Idle"
+        count = f"{running}/{len(apps)} running" if apps else "No apps deployed"
         info.append(
             f"\nDocker ready · {count}",
             style="green" if running == len(apps) else "yellow",
@@ -107,7 +132,14 @@ def panel(out: Console, report: dict, *, mascot: bool) -> Panel:
         header.add_row(portrait, info)
     else:
         header.add_row(info)
-    body = Group(header, Text(""), resources(report, width), Text(""), deployments(apps, width))
+    sections = [header]
+    if apps:
+        sections.extend([Text(""), deployments(apps, width), Text(""), resources(report, width)])
+    action = report["next"]
+    prompt = Text(action["reason"] + "\n", style="dim")
+    prompt.append(action["command"], style="bold cyan not dim")
+    sections.extend([Text(""), prompt])
+    body = Group(*sections)
     return Panel(
         body,
         title=" minibox ",
@@ -121,8 +153,8 @@ def panel(out: Console, report: dict, *, mascot: bool) -> Panel:
 def show(out: Console, report: dict, *, mascot: bool) -> None:
     out.print(panel(out, report, mascot=mascot))
     hint = "  minibox --help"
-    if out.width >= 44:
-        hint += "  ·  minibox status"
+    if out.width >= 48 and report["next"]["command"] != "minibox check":
+        hint += "  ·  " + ("minibox check" if report["apps"] else "minibox setup guide")
     out.print(hint, style="dim")
 
 
