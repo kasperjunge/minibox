@@ -14,7 +14,18 @@ from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
 
-from . import docker, lima, maintenance, reboot, recovery, remote, runtime, schedule, server
+from . import (
+    docker,
+    lima,
+    maintenance,
+    reboot,
+    recovery,
+    remote,
+    runtime,
+    schedule,
+    server,
+    starters,
+)
 from .config import NAME, App
 
 app = typer.Typer(
@@ -97,8 +108,31 @@ def errors(machine: bool):
 
 
 @app.command()
+def templates(
+    name: Annotated[str | None, typer.Argument(help="Show one starter.")] = None,
+    json_output: Json = False,
+):
+    """Browse built-in starter apps offline."""
+    with errors(json_output):
+        if name is not None:
+            row = starters.describe(name)
+            emit(row, json_output, f"{name} · {row['description']}\n{row['command']}")
+            return
+        rows = [starters.describe(key) for key in starters.CATALOG]
+        if json_output:
+            typer.echo(json.dumps(rows))
+            return
+        table = Table("Template", "Description", box=None, padding=(0, 1))
+        for row in rows:
+            table.add_row(row["name"], row["description"])
+        out.print(table)
+        out.print("Create a starter in this folder with minibox init --template NAME.")
+
+
+@app.command()
 def init(
     name: Annotated[str | None, typer.Argument(help="App name, defaults to this folder.")] = None,
+    template: Annotated[str | None, typer.Option(help="Starter from minibox templates.")] = None,
     image: Annotated[
         str | None, typer.Option(help="Tagged Docker image. Omit for a static site.")
     ] = None,
@@ -107,6 +141,8 @@ def init(
 ):
     """Create minibox.yaml and a starter site, or configure a Docker image."""
     with errors(json_output):
+        if template is not None and image is not None:
+            raise ValueError("Choose either --template or --image.")
         default = re.sub("[^a-z0-9]+", "-", Path.cwd().name.lower()).strip("-")
         spec = App(name=name or default, image=image, port=port)
         existing = default_manifest()
@@ -116,21 +152,17 @@ def init(
         if image:
             fields.update(image=image, port=port)
         else:
+            page = starters.render(template if template is not None else "static", spec.name)
             site = Path("public")
             if site.is_symlink():
                 raise ValueError("Use a dedicated public directory.")
             site.mkdir(exist_ok=True)
             index = site / "index.html"
+            if index.is_symlink() or (template is not None and index.exists()):
+                raise ValueError("public/index.html already exists. Choose a fresh directory.")
             if not index.exists():
-                with index.open("x") as f:
-                    f.write(
-                        f'<!doctype html><meta charset="utf-8"><title>{spec.name}</title>\n'
-                        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-                        "<style>body{font:1.2rem system-ui;max-width:38rem;margin:20vh auto;"
-                        "padding:1rem;background:#f8f6ef;color:#143f35}code{color:#993f18}</style>\n"
-                        f"<h1>{spec.name} is running.</h1><p>Edit <code>public/index.html</code> "
-                        "and refresh to see your changes.</p>\n"
-                    )
+                with index.open("x", encoding="utf-8") as f:
+                    f.write(page)
         with MANIFEST.open("x") as f:
             yaml.safe_dump(fields, f, sort_keys=False)
         emit(fields, json_output, f"Created {MANIFEST} for {spec.name}. Run minibox deploy.")

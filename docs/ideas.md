@@ -27,7 +27,7 @@ Keep terminal artwork optional. Keep JSON output free of decoration.
 - [x] `minibox top` shows live resource use.
 - [x] `minibox watch` redeploys locally on manifest and static site changes.
 - [x] `minibox ssh` connects to a configured Mac.
-- [ ] `minibox templates` browses starter apps.
+- [x] `minibox templates` browses starter apps. Create one with `minibox init --template NAME`.
 - [ ] `minibox checkup` summarizes existing health checks.
 - [ ] `minibox hamster` plays a tiny wheel animation.
 

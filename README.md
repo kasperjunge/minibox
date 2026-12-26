@@ -67,6 +67,21 @@ minibox logs hello
 minibox stop hello
 ```
 
+## Start from a template
+
+Run `minibox templates` to browse offline or `minibox templates focus` to
+inspect one starter. In a fresh directory, try
+
+```sh
+minibox init --template focus
+minibox deploy --dry-run --json
+minibox deploy
+```
+
+Choose `focus` for a 25-minute timer with five-minute breaks, `links` for
+bookmarks stored in your browser at that URL, or `static` for the default
+page. Each starter uses loopback and lives in `public/index.html`.
+
 ## Upgrading from homedeploy
 
 Install minibox on both ends of an SSH connection. Update scripts to use

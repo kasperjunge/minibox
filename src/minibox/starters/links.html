@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}} · Bookmarks</title>
+<style>
+  * { box-sizing: border-box }
+  body { background: #f7f4ea; color: #193f37; margin: 0; font: 1rem/1.5 system-ui }
+  main { width: min(46rem,90%); margin: 10vh auto }
+  header { font-weight: 700; color: #9e451d; overflow-wrap: anywhere }
+  h1 { font: bold clamp(2.4rem,9vw,4rem)/1 Georgia,serif; letter-spacing: -.04em; margin: 1rem 0 }
+  p { color: #4a665e }
+  form { margin: 2rem 0; display: flex; gap: .6rem; align-items: end; flex-wrap: wrap }
+  label { flex: 1 1 10rem; font-weight: 600; font-size: .9rem }
+  label + label { flex-grow: 2 }
+  input,button { font: inherit; padding: .8rem 1rem; border-radius: .7rem;
+    border: 1px solid #b5c5b9; background: white; color: inherit; height: 3rem }
+  input { width: 100%; margin-top: .4rem; font-size: 1rem }
+  button { cursor: pointer; font-weight: 600; background: #193f37; color: white; border: none }
+  button:hover { background: #326356 }
+  ul { list-style: none; padding: 0 }
+  li { border-top: 1px solid #c7d0c3; display: flex; align-items: center; gap: 1rem }
+  a { flex: 1; padding: 1rem 0; color: inherit; font-size: 1.25rem; font-weight: 700;
+    text-decoration: none; overflow-wrap: anywhere }
+  a:hover { text-decoration: underline }
+  small { display: block; font-size: .9rem; font-weight: 400; color: #4a665e }
+  li button { background: transparent; color: #9e451d; font-size: .9rem }
+  li button:hover { background: #ffe3cb }
+</style>
+<main>
+  <header>🐹 {{name}}</header>
+  <h1>Bookmarks</h1>
+  <p>Saved in this browser for this site. Clearing site data removes your links.</p>
+  <form>
+    <label>Name<input id="label" required maxlength="80" placeholder="My project"></label>
+    <label>URL<input id="url" type="url" required placeholder="https://"></label>
+    <button>Add link</button>
+  </form>
+  <p role="status"></p>
+  <ul></ul>
+</main>
+<script>
+  const key = 'minibox:{{name}}:links';
+  const form = document.querySelector('form');
+  const message = document.querySelector('[role=status]');
+  const list = document.querySelector('ul');
+  const label = document.getElementById('label');
+  const url = document.getElementById('url');
+  function valid(link) {
+    return typeof link?.name === 'string' && link.name.trim() &&
+      typeof link.url === 'string' && /^https?:\/\//i.test(link.url) && URL.canParse(link.url);
+  }
+  let links = [];
+  function save(next) {
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      message.textContent = 'Could not save. Check browser storage permissions.';
+      return false;
+    }
+    links = next;
+    render();
+    return true;
+  }
+  function render() {
+    list.replaceChildren();
+    message.textContent = links.length ? '' : 'Add your first link above.';
+    links.forEach((link, index) => {
+      const row = document.createElement('li');
+      const anchor = document.createElement('a');
+      anchor.href = link.url;
+      anchor.textContent = link.name + ' ↗';
+      const host = document.createElement('small');
+      host.textContent = anchor.host;
+      anchor.append(host);
+      const remove = document.createElement('button');
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', 'Remove ' + link.name);
+      remove.onclick = () => save(links.filter((_, i) => i !== index));
+      row.append(anchor, remove);
+      list.append(row);
+    });
+  }
+  form.onsubmit = event => {
+    event.preventDefault();
+    const link = {name: label.value.trim(), url: url.value.trim()};
+    if (!valid(link)) {
+      message.textContent = 'Enter a name and a valid HTTP or HTTPS URL.';
+    } else if (save([link, ...links])) {
+      form.reset();
+      label.focus();
+    }
+  };
+  try {
+    links = JSON.parse(localStorage.getItem(key) || '[]').filter(valid);
+    render();
+  } catch {
+    message.textContent = 'Could not read saved links. Check browser storage permissions.';
+  }
+</script>
+</html>

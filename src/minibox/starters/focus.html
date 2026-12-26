@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}} · Focus</title>
+<style>
+  * { box-sizing: border-box }
+  body { --ink: #fff5df; --accent: #ff916b; --bg: #19212e;
+    margin: 0; min-height: 100svh; display: grid; place-items: center;
+    font: 1rem system-ui; background: var(--bg); color: var(--ink) }
+  body.rest { --accent: #8fe4bd }
+  main { text-align: center; padding: 2rem 0 }
+  h1 { font-size: .9rem; letter-spacing: .12em; color: var(--accent); margin: 0 0 2rem }
+  button { font: 600 1rem system-ui; padding: .8rem 1.3rem; cursor: pointer;
+    background: transparent; color: inherit; border: 1px solid #536173; border-radius: 2rem }
+  button:hover { border-color: var(--ink) }
+  button[aria-pressed=true] { background: #354052; border-color: #354052 }
+  #toggle { background: var(--accent); color: var(--bg); border: none; min-width: 8rem }
+  section { width: min(20rem,85vw); aspect-ratio: 1; margin: 2rem auto; border-radius: 50%;
+    display: grid; place-content: center;
+    background: radial-gradient(closest-side,var(--bg) 94%,transparent 95%),
+                conic-gradient(var(--accent) var(--progress,100%),#354052 0) }
+  time { font: 600 min(18vw,4.6rem) ui-monospace,monospace; letter-spacing: -.06em }
+  #status { color: #ccced3; margin-top: .5rem }
+</style>
+<main>
+  <h1>🐹 {{name}}</h1>
+  <button id="focus" aria-pressed="true">Focus</button>
+  <button id="rest" aria-pressed="false">Break</button>
+  <section>
+    <time role="timer" id="clock">25:00</time>
+    <div role="status" id="status">Ready</div>
+  </section>
+  <button id="toggle">Start</button>
+  <button id="reset">Reset</button>
+</main>
+<script>
+  const get = id => document.getElementById(id);
+  let duration, left, deadline, timer;
+  function paint() {
+    const seconds = Math.ceil(left / 1000);
+    const digits = n => String(n).padStart(2, '0');
+    const text = digits(Math.floor(seconds / 60)) + ':' + digits(seconds % 60);
+    get('clock').textContent = text;
+    document.title = text + ' · {{name}}';
+    document.body.style.setProperty('--progress', 100 * left / duration + '%');
+  }
+  function stop(label, action) {
+    clearInterval(timer);
+    timer = null;
+    get('status').textContent = label;
+    get('toggle').textContent = action;
+  }
+  function reset(rest) {
+    document.body.classList.toggle('rest', rest);
+    get('focus').setAttribute('aria-pressed', !rest);
+    get('rest').setAttribute('aria-pressed', rest);
+    duration = left = (rest ? 5 : 25) * 60000;
+    stop('Ready', 'Start');
+    paint();
+  }
+  function tick() {
+    left = Math.max(0, deadline - Date.now());
+    paint();
+    if (!left) stop('Time’s up', 'Restart');
+  }
+  get('toggle').onclick = () => {
+    if (timer) {
+      tick();
+      if (left) stop('Paused', 'Resume');
+      return;
+    }
+    if (!left) left = duration;
+    deadline = Date.now() + left;
+    get('toggle').textContent = 'Pause';
+    get('status').textContent = duration === 300000 ? 'On break' : 'Focusing';
+    tick();
+    timer = setInterval(tick, 250);
+  };
+  get('reset').onclick = () => reset(document.body.classList.contains('rest'));
+  get('focus').onclick = () => reset(false);
+  get('rest').onclick = () => reset(true);
+  reset(false);
+</script>
+</html>
