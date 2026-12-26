@@ -108,6 +108,20 @@ def errors(machine: bool):
 
 
 @app.command()
+def hamster(
+    once: Annotated[bool, typer.Option("--once", help="Play one loop and exit.")] = False,
+    json_output: Json = False,
+):
+    """Watch Mochi run on the wheel. Press Ctrl+C to stop."""
+    from . import hamster as animation
+
+    if json_output:
+        typer.echo(json.dumps({"name": "Mochi", "frames": animation.FRAMES, "fps": animation.FPS}))
+        return
+    animation.play(out, once)
+
+
+@app.command()
 def templates(
     name: Annotated[str | None, typer.Argument(help="Show one starter.")] = None,
     json_output: Json = False,

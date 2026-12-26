@@ -38,6 +38,9 @@ output or adding `--json` returns one snapshot.
 Run `minibox open blog` to open a running app in your default browser.
 Use `minibox open blog --json` to get its URL without opening a browser.
 
+For a tiny break, run `minibox hamster` to watch Mochi power the wheel.
+Press Ctrl+C to stop or use `--once` for one loop. No Docker required.
+
 ## Try it locally
 
 Install [uv](https://docs.astral.sh/uv/) and start [Docker Desktop](https://www.docker.com/products/docker-desktop/).
