@@ -77,6 +77,20 @@ access. Check [image requirements and data mounts](docs/hosting.md#deploy-an-ima
 
 </details>
 
+## Use an agent
+
+The [Minibox skill](skills/minibox/SKILL.md) guides an agent through server
+setup, deployment and troubleshooting. To install it for Codex, run these
+commands from the repository root and keep the checkout in place.
+
+```sh
+mkdir -p ~/.agents/skills
+ln -sh "$PWD/skills/minibox" ~/.agents/skills/minibox
+```
+
+In a new session, try “Use $minibox to preview hosting this project on my
+Mac mini. Keep it local and show me the plan.”
+
 ## Dashboard
 
 Run `minibox` for a snapshot or `minibox top` to watch live. Mochi naps
