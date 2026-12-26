@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
 
-from . import docker, runtime
+from . import docker, runtime, server
 from .config import App
 
 app = typer.Typer(
@@ -220,3 +220,101 @@ def doctor(json_output: Json = False):
         ]:
             message += f"\n{label}: {'found' if checks[key] else 'optional, missing'}"
         emit(checks, json_output, message)
+
+
+server_app = typer.Typer(no_args_is_help=True, help="Prepare and inspect this Mac.")
+app.add_typer(server_app, name="server")
+Personal = Annotated[bool, typer.Option("--personal", help="Keep existing power preferences.")]
+
+
+def server_summary(report: dict) -> str:
+    uptime = report["uptime_seconds"]
+    lines = [
+        f"Uptime {uptime // 3600}h {(uptime // 60) % 60}m"
+        if uptime is not None
+        else "Uptime unknown",
+        f"Load (1 min) {report['load_1m']} · RAM {report['memory_mb'] or '?'} MiB total",
+        f"Disk {report['disk_free_gib']} / {report['disk_total_gib']} GiB free",
+        f"Docker VM {report['docker_mb'] or '?'} MiB · Combined limits {report['limits_mb']} MiB",
+    ]
+    if report["docker_error"]:
+        lines.append(report["docker_error"])
+    for row in report["apps"]:
+        used = f"{row['used_mb']} / " if row["used_mb"] is not None else ""
+        lines.append(
+            f"{row['name']}  {row['status']}  {row['access']}  {used}{row['budget_mb']} MiB limit"
+        )
+    if not report["apps"]:
+        lines.append("No managed deployments.")
+    if "checks" in report:
+        lines.append(f"Profile: {report['profile']}")
+        for key, check in report["checks"].items():
+            value = check["value"]
+            if isinstance(value, bool):
+                value = "yes" if value else "no"
+            elif key == "sleep" and value is not None:
+                value = f"{value} min" if value else "disabled"
+            elif key == "autorestart" and value is not None:
+                value = "on" if value else "off"
+            detail = "" if value is None else f" = {value}"
+            lines.append(f"{check['status']:8} {key}{detail}  {check['message']}")
+    return "\n".join(lines)
+
+
+@server_app.command("status")
+def server_status(json_output: Json = False):
+    """Show host resources and managed container states."""
+    with errors(json_output):
+        report = server.overview(stats=True)
+        emit(report, json_output, server_summary(report))
+
+
+@server_app.command("doctor")
+def server_doctor(personal: Personal = False, json_output: Json = False):
+    """Inspect host readiness without changing settings."""
+    with errors(json_output):
+        report = server.diagnose(personal)
+        emit(report, json_output, server_summary(report))
+
+
+@server_app.command("setup")
+def server_setup(
+    personal: Personal = False,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview without prompting.")] = False,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Approve all proposed AC power changes.")
+    ] = False,
+    json_output: Json = False,
+):
+    """Review and optionally apply AC power settings. JSON previews unless --apply is given."""
+    with errors(json_output):
+        if dry_run and apply:
+            raise ValueError("Choose either --dry-run or --apply.")
+        report = server.diagnose(personal)
+        changes = report["changes"]
+        report["status"] = "planned" if changes else "no_changes"
+        if not json_output:
+            out.print(server_summary(report))
+            if changes:
+                out.print("Proposed AC power changes (administrator required)")
+                for key, change in changes.items():
+                    out.print(
+                        f"{key} {change['before']} → {change['after']}   Undo with {change['undo']}"
+                    )
+            else:
+                out.print("No automatic changes proposed.")
+        if changes and not dry_run:
+            if not apply and not json_output:
+                apply = typer.confirm("Apply these power settings?", default=False)
+                if not apply:
+                    report["status"] = "declined"
+            if apply:
+                result = server.apply(changes, json_output)
+                report.update(result, status="failed" if result["error"] else "verified")
+                if not json_output:
+                    out.print(f"Observed AC settings: {result['observed']}")
+                    out.print(result["error"] or "Power settings verified.")
+        if json_output:
+            typer.echo(json.dumps(report))
+    if report["status"] == "failed":
+        raise typer.Exit(1)

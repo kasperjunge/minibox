@@ -27,6 +27,25 @@ homedeploy logs hello
 homedeploy stop hello
 ```
 
+## Prepare a Mac mini
+
+```sh
+homedeploy server doctor
+homedeploy server setup --dry-run --json
+homedeploy server setup
+homedeploy server status
+```
+
+Setup assumes a dedicated Mac. It asks before using sudo to disable idle system
+sleep on AC and enable restart after a power failure. Save the printed undo
+commands. Use `--personal` to leave power settings alone. JSON previews by
+default. `--apply` approves all proposed changes and uses noninteractive sudo
+with `--json`. Check `observed` for the resulting values, including partial failures.
+
+Docker Desktop may need a sign-in after reboot. Review its startup preference
+and FileVault manually. Status reports container state. Verify local URLs on
+the Mac and shared routes from another device after restart.
+
 ## Share an app
 
 Set `access` in `homedeploy.yaml`. Stop an existing deployment before changing its audience.
