@@ -25,7 +25,7 @@ Keep terminal artwork optional. Keep JSON output free of decoration.
 - [x] Show host model, uptime, CPU, memory, disk and app status, access and memory when running `minibox` without arguments.
 - [x] `minibox open NAME` opens an app in the browser.
 - [x] `minibox top` shows live resource use.
-- [ ] `minibox watch` redeploys on file changes.
+- [x] `minibox watch` redeploys locally on manifest and static site changes.
 - [ ] `minibox ssh` connects to a configured Mac.
 - [ ] `minibox templates` browses starter apps.
 - [ ] `minibox checkup` summarizes existing health checks.

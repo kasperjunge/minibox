@@ -54,6 +54,13 @@ minibox deploy
 Open the printed URL. Edit `public/index.html` and refresh.
 Only the Mac can reach the default loopback listener.
 
+For automatic local redeploys, preview with `minibox watch --dry-run --json`.
+Run `minibox watch` to deploy once and redeploy after saves to the manifest
+or a static site's `public/` tree. Image apps watch only the manifest.
+Mounted data stays live. Watch never builds images or enables sharing.
+Fix invalid edits and save again. Ctrl+C ends the watch loop.
+Use `--json` for one JSON object per deployment or error.
+
 ```sh
 minibox list --stats
 minibox logs hello

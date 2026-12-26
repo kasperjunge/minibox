@@ -207,6 +207,42 @@ def deploy(
         emit(row, json_output, message)
 
 
+@app.command()
+def watch(
+    manifest: Annotated[Path, typer.Argument(help="Path to minibox.yaml.")] = default_manifest,
+    data: Annotated[Path | None, typer.Option(help="Read-only data directory.")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview once and exit.")] = False,
+    json_output: Json = False,
+):
+    """Deploy locally and redeploy on manifest or static site edits. Ctrl+C ends watch."""
+    from . import watcher
+    from .config import load
+
+    with errors(json_output):
+        manifest = manifest.resolve(strict=True)
+        original = load(manifest)
+        project = None
+        try:
+            for _ in watcher.changes(manifest, original):
+                with runtime.lock():
+                    if project and runtime.state(original.name)["project"] != project:
+                        raise RuntimeError("Deployment replaced outside watch. Restart watch.")
+                    try:
+                        with errors(json_output):
+                            row = watcher.deploy(manifest, data, original, dry_run)
+                    except typer.Exit:
+                        if project is None:
+                            raise
+                        continue
+                if dry_run:
+                    emit(row, json_output, f"Would watch {row['name']} · {row['url']}")
+                    return
+                project = row["project"]
+                emit(row, json_output, f"Watching {row['name']} · {row['url']} · Ctrl+C to exit")
+        except KeyboardInterrupt:
+            return
+
+
 @app.command("open")
 def open_app(name: str, json_output: Json = False):
     """Open a running app on this Mac. With --json, only return its URL."""

@@ -107,9 +107,12 @@ def plan(
     *,
     remote: bool = False,
     rollback: bool = False,
+    expected_app: App | None = None,
 ) -> tuple[App, Path | None, dict]:
     manifest = manifest.resolve(strict=True)
     app = load(manifest)
+    if expected_app is not None and app != expected_app:
+        raise ValueError("Manifest changed during watch preview. Save again to retry.")
     if lima.active.get() and app.access != "local":
         raise ValueError("Experimental Lima deployments require local access.")
     source = mount(app, manifest, data)
@@ -165,8 +168,16 @@ def deploy(
     *,
     remote: bool = False,
     rollback: bool = False,
+    expected_app: App | None = None,
 ) -> dict:
-    app, source, row = plan(manifest, data, docker.capacity(), remote=remote, rollback=rollback)
+    app, source, row = plan(
+        manifest,
+        data,
+        docker.capacity(),
+        remote=remote,
+        rollback=rollback,
+        expected_app=expected_app,
+    )
     folder = directory(app.name)
     tunnel = ROOT / "tunnels" / app.domain if app.domain else None
     model = render(app, source, row["local_port"], tunnel)
