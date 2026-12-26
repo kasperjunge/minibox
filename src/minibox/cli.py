@@ -18,7 +18,7 @@ from . import docker, maintenance, reboot, recovery, remote, runtime, schedule, 
 from .config import App
 
 app = typer.Typer(
-    no_args_is_help=True,
+    invoke_without_command=True,
     help="🐹 Host websites and apps on your Mac mini.",
     pretty_exceptions_enable=False,
     add_completion=False,
@@ -31,6 +31,31 @@ Target = Annotated[
 ]
 MANIFEST = Path("minibox.yaml")
 LEGACY_MANIFEST = Path("homedeploy.yaml")
+
+
+@app.callback()
+def main(
+    ctx: typer.Context,
+    json_output: Json = False,
+    no_mascot: Annotated[
+        bool, typer.Option("--no-mascot", help="Hide Mochi on the dashboard.")
+    ] = False,
+):
+    """Show a local dashboard when no command is given."""
+    if ctx.invoked_subcommand is not None:
+        if json_output:
+            typer.echo(json.dumps({"error": "Place --json after the subcommand."}))
+            raise typer.Exit(2)
+        return
+
+    from . import dashboard
+
+    with errors(json_output):
+        report = dashboard.snapshot()
+        if json_output:
+            typer.echo(json.dumps(report))
+        else:
+            dashboard.show(out, report, mascot=not no_mascot)
 
 
 def default_manifest() -> Path:

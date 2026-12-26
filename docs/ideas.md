@@ -8,7 +8,7 @@ Temporary project tracker · Started 2026-12-26
 
 - [x] Draw [Mochi’s first portrait](assets/mochi.png) as a transparent PNG.
 - [x] Check the portrait at 32 and 96 pixels on light and dark backgrounds.
-- [ ] Add the chosen portrait to the README.
+- [x] Add the chosen portrait to the README.
 - [x] Animate Mochi asleep when no apps are deployed.
 - [x] Animate Mochi running on a wheel during deployment.
 - [x] Animate Mochi celebrating a successful deployment.
@@ -22,7 +22,7 @@ Keep terminal artwork optional. Keep JSON output free of decoration.
 
 ## 2. Terminal dashboard and shortcuts
 
-- [ ] Show host model, uptime, CPU, memory, disk and app status, access and memory when running `minibox` without arguments.
+- [x] Show host model, uptime, CPU, memory, disk and app status, access and memory when running `minibox` without arguments.
 - [ ] `minibox open NAME` opens an app in the browser.
 - [ ] `minibox top` shows live resource use.
 - [ ] `minibox watch` redeploys on file changes.

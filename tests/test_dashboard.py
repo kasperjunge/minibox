@@ -1,0 +1,96 @@
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from typer.testing import CliRunner
+
+from minibox import dashboard
+from minibox.cli import app
+
+runner = CliRunner()
+
+
+@pytest.fixture
+def report(monkeypatch):
+    data = {
+        "uptime_seconds": 93660,
+        "memory_mb": 16384,
+        "disk_total_gib": 100,
+        "disk_free_gib": 35,
+        "docker_error": None,
+        "apps": [
+            {
+                "name": "blog",
+                "access": "local",
+                "status": "running",
+                "budget_mb": 256,
+                "used_mb": 48,
+            }
+        ],
+    }
+    monkeypatch.setattr(dashboard.server, "overview", Mock(return_value=data))
+    monkeypatch.setattr(
+        dashboard.server, "read", lambda *args: "test" if args[-1] == "hw.model" else "M4"
+    )
+    monkeypatch.setattr(dashboard.psutil, "cpu_percent", lambda interval: 25)
+    monkeypatch.setattr(dashboard.psutil, "virtual_memory", lambda: SimpleNamespace(percent=50))
+    monkeypatch.setenv("COLUMNS", "80")
+    return data
+
+
+def test_dashboard(report):
+    result = runner.invoke(app, [])
+    assert result.exit_code == 0
+    dashboard.server.overview.assert_called_once_with(stats=True)
+    for value in (
+        "• ᴥ •",
+        "test · M4",
+        "1d 2h 1m",
+        "25%",
+        "50%",
+        "65%",
+        "1/1 running",
+        "blog",
+        "local",
+        "48 / 256 MiB",
+        "minibox --help",
+    ):
+        assert value in result.output
+    assert "ᴥ" not in runner.invoke(app, ["--no-mascot"]).output
+
+
+def test_idle_dashboard(report):
+    report["apps"] = []
+    result = runner.invoke(app, [])
+    assert "ᵕ ᴥ ᵕ" in result.output
+    assert "minibox init" in result.output
+
+
+def test_unavailable_docker_in_narrow_terminal(report, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "40")
+    report.update(docker_error="offline", uptime_seconds=None)
+    report["apps"][0].update(status="unknown", used_mb=None)
+    result = runner.invoke(app, [])
+    assert result.exit_code == 0
+    for value in ("Docker unavailable", "unknown", "— / 256 MiB", "Uptime unavailable"):
+        assert value in result.output
+    assert "running" not in result.output
+
+
+def test_dashboard_json(report):
+    result = runner.invoke(app, ["--json"])
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    assert data["apps"] == report["apps"]
+    assert data["cpu_percent"] == 25
+    assert data["memory_percent"] == 50
+
+
+def test_dashboard_skipped_for_commands_and_help(report):
+    for args in (["--help"], ["list", "--help"]):
+        assert runner.invoke(app, args).exit_code == 0
+    result = runner.invoke(app, ["--json", "list"])
+    assert result.exit_code == 2
+    assert "after" in json.loads(result.output)["error"]
+    dashboard.server.overview.assert_not_called()

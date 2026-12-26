@@ -1,9 +1,35 @@
-# 🐹 minibox
+<p align="center">
+  <img src="docs/assets/mochi.png" width="160" alt="Mochi the hamster peeking out of a Mac mini">
+</p>
 
-Host websites and apps on your Mac mini.
+<h1 align="center">minibox</h1>
+<p align="center"><strong>Your own little cloud.</strong></p>
 
-Docker Compose runs your apps. Tailscale Serve shares them with your tailnet.
-Cloudflare Tunnel gives them a domain, with optional login through Cloudflare Access.
+Host websites and apps on your Mac mini with Docker Compose. Apps stay on
+loopback by default. Share with your tailnet through Tailscale Serve or use
+Cloudflare Tunnel for a domain with optional Cloudflare Access login.
+
+## Check on your Mac
+
+Run `minibox` for a snapshot of this Mac and its apps. Mochi sleeps when
+there are no deployments.
+
+```text
+  ◖ ⚡ ◗     Mac16,10 · Apple M4
+ ( • ᴥ • )   Uptime 2d 4h 18m
+ ╰─ᵕ──ᵕ─╯    Docker ready · 2/2 running
+
+ CPU     ██░░░░░░░░░░  17%
+ Memory  ███████░░░░░  58%  16 GiB total
+ Disk    ████░░░░░░░░  33%  153 GiB free
+
+ App       Status    Access     Used / limit
+ blog      running   local      48 / 256 MiB
+ notes     running   private    92 / 512 MiB
+```
+
+Use `minibox --no-mascot` to hide Mochi, `minibox --json` for scripts,
+or `minibox --help` for all commands.
 
 ## Try it locally
 
