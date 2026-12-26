@@ -124,8 +124,10 @@ Follow the [hosting guide](docs/hosting.md) and preview with
 | `protected` | People allowed by your Cloudflare Access policy | `minibox deploy --protect HOSTNAME` |
 | `public` | Anyone on the internet | `minibox deploy --publish HOSTNAME` |
 
-Verify shared access from another device. A healthy local gateway alone
-can't tell you who can reach the app.
+For Cloudflare deployments, Minibox checks public DNS, local DNS and HTTPS
+from the computer running the command. If DNS is still catching up, retry
+with `minibox verify NAME` (add `--server ALIAS` for SSH). The app stays running.
+Verify shared access from another device too.
 
 ## Keep the Mac running
 

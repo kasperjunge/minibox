@@ -18,6 +18,7 @@ from . import (
     docker,
     lima,
     maintenance,
+    reachability,
     reboot,
     recovery,
     remote,
@@ -242,8 +243,8 @@ def deploy(
             if row.get("url_provisional"):
                 message += " (provisional port, use the URL printed after deployment)"
             message += f"\nImage: {row['image']}\nRead-only data: {row['data'] or 'none'}"
-        elif row["domain"]:
-            message += "\nConnector ready. Check DNS and access from a signed-out browser."
+        elif row["domain"] and not receive:
+            message += "\nConnector ready.\n" + verify_site(row, target)
         if target is not None:
             row["server"] = target
             message = f"Server {target} (loopback URLs open on that server)\n{message}"
@@ -253,6 +254,28 @@ def deploy(
                     f"\nOpen here with {prefix} tunnel {row['name']} --server {target} --open"
                 )
         emit(row, json_output, message)
+
+
+def verify_site(row: dict, target: str | None) -> str:
+    retry = f"minibox verify {row['name']}"
+    if target is not None:
+        retry += f" --server {target}"
+    row["verification"] = reachability.check(row["domain"], row["access"])
+    return reachability.describe(row["verification"], row["access"], retry)
+
+
+@app.command()
+def verify(name: str, target: Target = None, json_output: Json = False):
+    """Recheck a Cloudflare deployment from this computer without redeploying."""
+    with errors(json_output):
+        rows = remote.call(target, "list") if target is not None else runtime.listing()
+        row = next((r for r in rows if r["name"] == name), None)
+        if not row or row["access"] not in ("public", "protected"):
+            raise ValueError("Choose a public or protected deployment from 'minibox list'.")
+        if row["status"] != "running":
+            raise RuntimeError(f"{name} is not running. Check 'minibox logs {name}'.")
+        message = verify_site(row, target)
+        emit(row, json_output, f"{name}  {row['url']}\n{message}")
 
 
 @app.command()

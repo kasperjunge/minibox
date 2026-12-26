@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 from typer.testing import CliRunner
 
-from minibox import cloudflare, docker, runtime, tailscale
+from minibox import cloudflare, docker, reachability, runtime, tailscale
 from minibox.cli import app
 
 runner = CliRunner()
@@ -15,6 +15,9 @@ manifest = Path("minibox.yaml")
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(reachability, "public_dns", Mock(return_value="resolved"))
+    monkeypatch.setattr(reachability, "local_dns", Mock(return_value="resolved"))
+    monkeypatch.setattr(reachability, "https_status", Mock(return_value=200))
     monkeypatch.setattr(runtime, "ROOT", tmp_path / "state")
     monkeypatch.setattr(docker, "capacity", lambda: 1024)
     monkeypatch.setattr(docker, "engine_id", lambda: "test")
@@ -42,6 +45,7 @@ def test_lifecycle():
     docker.compose.assert_not_called()
     docker.ensure_image.assert_not_called()
     deployed = cli("deploy")
+    reachability.public_dns.assert_not_called()
     assert deployed["url"].startswith("http://127.0.0.1:")
     preview = cli("deploy", "--dry-run")
     assert not preview["url_provisional"]
@@ -80,7 +84,8 @@ def test_access_never_falls_back_to_public():
     )
     assert "--protect" in cli("deploy", "--publish", "demo.example.org", fail=True)["error"]
     cloudflare.prepare.assert_not_called()
-    cli("deploy", "--protect", "demo.example.org")
+    protected = cli("deploy", "--protect", "demo.example.org")
+    assert not protected["verification"]["live"]
     assert cloudflare.prepare.call_args.args[-2:] == ("demo", "a" * 64)
 
 
@@ -495,3 +500,32 @@ def test_lima_boot_drill(ssh, monkeypatch):
     assert cli(*args, "check", fail=True)["status"] == "incomplete"
     reboot.gui_session.return_value = "absent"
     assert cli(*args, "check")["status"] == "recovered"
+
+
+def test_remote_dns_delay_and_recheck(ssh):
+    cli("init", "hello")
+    manifest.write_text("name: hello\naccess: public\ndomain: demo.example.org\n")
+    args = ("deploy", "--server", "home", "--publish", "demo.example.org")
+    assert "verification" not in cli(*args, "--dry-run")
+    reachability.public_dns.assert_not_called()
+    reachability.local_dns.assert_not_called()
+    reachability.local_dns.return_value = "unresolved"
+    row = cli(*args)
+    assert row["status"] == "running"
+    assert row["verification"] == {
+        "public_dns": "resolved",
+        "local_dns": "unresolved",
+        "https_status": None,
+        "live": False,
+    }
+    reachability.public_dns.assert_called_once_with("demo.example.org")
+    reachability.https_status.assert_not_called()
+    assert "verification" not in runtime.state("hello")
+    docker.run.side_effect = None
+    docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
+    retry = ["verify", "hello", "--server", "home"]
+    output = runner.invoke(app, retry).output
+    assert "cached" in output and "minibox verify hello --server home" in output
+    reachability.local_dns.return_value = "resolved"
+    assert cli(*retry)["verification"]["live"]
+    cloudflare.publish.assert_called_once()

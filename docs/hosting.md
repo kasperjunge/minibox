@@ -79,6 +79,16 @@ For anonymous access, set `access: public`, keep `domain`, remove `team` and
 Each hostname gets a separate tunnel. Its connector sees only its own config
 and credentials. DNS conflicts stop deployment without requesting an overwrite.
 
+After deployment, Minibox queries Cloudflare’s public resolver and your system
+resolver, then requests `/` over HTTPS without following redirects. A public
+site is live from this computer when both lookups succeed and HTTPS returns
+2xx. Protected sites always need a manual login check.
+
+Run `minibox verify NAME --json` to repeat these checks without deploying.
+For SSH, add `--server ALIAS` to check from the client. A successful command
+can report `status: running` while `verification.live` is false. If only local
+DNS fails, wait for cached answers to expire and retry.
+
 ## Operations
 
 - Start Docker Desktop at login. Docker restarts the services. The Mac must be awake.
