@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import bundle, docker, runtime
+from . import activity, bundle, docker, runtime
 from .config import load
 
 
@@ -62,6 +62,7 @@ def cleanup(name: str, apply: bool) -> dict:
         runtime.check_engine(row)
         if apply:
             runtime.discard_pending(name)
+            activity.record(runtime.ROOT, "cleaned", name)
         return {
             "name": name,
             "project": row["project"],

@@ -12,6 +12,11 @@ lookups use `open NAME --dry-run --json` and `connect ALIAS --dry-run --json`.
 Exit 2 indicates a usage error. On exit 1 inspect the error or check report.
 Keep diagnostics read-only unless the user also wants a fix.
 
+Prefix Minibox commands you run with `MINIBOX_ACTOR=agent` so recorded
+actions are labeled in the host dashboard. The marker travels over
+Minibox SSH. It grants no permissions. Use `minibox ui --json` to read
+recent activity. Monitor times show when checks ran.
+
 ## Identify the host
 
 - Without `--server`, commands act on this computer. Check the intended host

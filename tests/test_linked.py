@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from typer.testing import CliRunner
 
-from minibox import docker, linked, runtime, server
+from minibox import activity, docker, linked, runtime, server
 from minibox.cli import app
 
 runner = CliRunner()
@@ -72,6 +72,7 @@ def test_link_and_unlink(service):
     assert len(runtime.states()) == 1
     assert cli(*remove, "--apply")["status"] == "unlinked"
     assert runtime.states() == []
+    assert [e["kind"] for e in activity.recent(runtime.ROOT)] == ["unlinked", "linked"]
     docker.compose.assert_not_called()
 
 

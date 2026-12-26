@@ -172,7 +172,97 @@ function renderSetup(setup) {
   }
 }
 
+const activityLabels = {
+  deployed: "Deployed",
+  rollback: "Rolled back",
+  deploy_failed: "Deployment failed",
+  rollback_failed: "Rollback failed",
+  stopped: "Stopped",
+  cleaned: "Removed pending deployment",
+  linked: "Linked Compose service",
+  unlinked: "Unlinked Compose service",
+  preferences: "Saved setup preferences",
+  check_recorded: "Recorded manual check",
+  check_reset: "Reset manual checks",
+  issues: "Scheduled check reported issues",
+  clear: "Scheduled check passed again",
+  degraded: "App check failed",
+  healthy: "App check passed again",
+};
+const sources = {
+  cli: "CLI",
+  agent: "Agent · self-reported",
+  monitor: "Monitor",
+};
+const activityFilter = byId("activity-filter");
+let historyRows = [];
+let expanded = false;
+
+function renderActivity() {
+  const list = byId("timeline");
+  const more = byId("more");
+  const rows = historyRows.filter(
+    (event) => !activityFilter.value || event.source === activityFilter.value,
+  );
+  list.replaceChildren();
+  if (!rows.length) {
+    list.append(
+      node(
+        "li",
+        historyRows.length
+          ? "No matching activity."
+          : "No recorded activity yet. New deployments and scheduled check changes will appear here.",
+        "empty",
+      ),
+    );
+  }
+  for (const event of rows.slice(0, expanded ? rows.length : 5)) {
+    const row = node("li");
+    const failed = [
+      "issues",
+      "degraded",
+      "deploy_failed",
+      "rollback_failed",
+    ].includes(event.kind);
+    const recovered = ["clear", "healthy"].includes(event.kind);
+    row.className = failed ? "failed" : recovered ? "recovered" : "";
+    const date = new Date(event.time * 1000);
+    const when = node(
+      "time",
+      date.toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }),
+    );
+    when.dateTime = date.toISOString();
+    when.title = date.toLocaleString();
+    const label = [event.app, activityLabels[event.kind]]
+      .filter(Boolean)
+      .join(" · ");
+    row.append(
+      node("b", label),
+      node("small", sources[event.source] + (event.lima ? " · Lima" : "")),
+      when,
+    );
+    list.append(row);
+  }
+  more.hidden = rows.length <= 5;
+  more.textContent = expanded ? "Show fewer" : "Show all " + rows.length;
+  more.setAttribute("aria-expanded", String(expanded));
+}
+activityFilter.onchange = () => {
+  expanded = false;
+  renderActivity();
+};
+byId("more").onclick = () => {
+  expanded = !expanded;
+  renderActivity();
+};
+
 function render(data) {
+  byId("activity").hidden = !Array.isArray(data.activity);
+  historyRows = data.activity || [];
+  renderActivity();
   renderSetup(data.setup);
   const n = data.apps.length;
   const healthy = data.apps.filter((app) => app.status === "running").length;

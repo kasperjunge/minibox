@@ -88,9 +88,29 @@
           <summary>Things to review <span id="total"></span></summary>
           <ul id="review"></ul>
         </details>
+        <section id="activity" hidden>
+          <div class="label">
+            <h2>Activity</h2>
+            <select id="activity-filter" aria-label="Filter activity by source">
+              <option value="">All sources</option>
+              <option value="monitor">Monitor</option>
+              <option value="agent">Agent</option>
+              <option value="cli">CLI</option>
+            </select>
+          </div>
+          <ol class="box" id="timeline"></ol>
+          <button type="button" id="more" aria-controls="timeline" hidden>
+            Show more
+          </button>
+          <p class="note">
+            Last 100 events on the hosting Mac. Monitor times show when checks ran. An
+            outage may have started or ended between checks.
+          </p>
+        </section>
       </div>
       <footer>
-        Read-only dashboard · Refreshes every 30 seconds · <span id="lifetime">Ctrl+C in Terminal to stop</span>
+        Read-only dashboard · Refreshes every 30 seconds ·
+        <span id="lifetime">Ctrl+C in Terminal to stop</span>
       </footer>
     </main>
     <dialog id="inspector" aria-labelledby="app-name">

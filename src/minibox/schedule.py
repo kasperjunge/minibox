@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import maintenance, runtime
+from . import activity, maintenance, runtime
 from .config import NAME
 
 LABEL = "org.minibox.monitor"
@@ -155,6 +155,7 @@ def sample():
     except (OSError, ValueError, RuntimeError):
         report = {"issues": ["Scheduled check failed. Review monitor and heartbeat settings."]}
     report["time"] = int(time.time())
+    activity.observed(runtime.ROOT, report)
     runtime.write(runtime.ROOT / "monitor-last.json", report)
     return int(bool(report["issues"]))
 

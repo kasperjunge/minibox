@@ -68,7 +68,9 @@ def test_unavailable(request_ui, monkeypatch):
     assert response.status == 503 and b"internal detail" not in body
 
 
-def test_json_uses_one_observation_and_hides_raw_errors(monkeypatch):
+def test_json_uses_one_observation_and_hides_raw_errors(monkeypatch, tmp_path):
+    monkeypatch.setattr(ui.runtime, "ROOT", tmp_path)
+    ui.activity.record(tmp_path, "linked", "demo")
     engine = health.DockerState(None, error="internal detail")
     host = health.Host(engine, 40, 100, 100, 1, 4096)
     observe = Mock(return_value=host)
@@ -85,6 +87,7 @@ def test_json_uses_one_observation_and_hides_raw_errors(monkeypatch):
     result = CliRunner().invoke(app, ["ui", "--json"])
     assert result.exit_code == 0 and "internal detail" not in result.stdout
     report = json.loads(result.stdout)
+    assert report["activity"][0]["kind"] == "linked"
     assert not report["docker_ready"] and report["issues"] and not report["apps"]
     setup = report["setup"]
     assert setup["next"] == "docker.ready"

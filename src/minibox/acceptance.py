@@ -2,7 +2,7 @@
 
 import json
 
-from . import docker, runtime, server
+from . import activity, docker, runtime, server
 
 
 def steps_for(access: str) -> dict:
@@ -80,5 +80,7 @@ def check(
             progress["passed"].append(passed)
         if passed is not None or reset or begin_reboot:
             runtime.write(file, progress)
+            if passed is not None or reset:
+                activity.record(runtime.ROOT, "check_reset" if reset else "check_recorded", name)
     progress["reboot_pending"] = progress.pop("boot", None) is not None
     return {**progress, "http": http, "steps": steps, "url": row["url"], "status": row["status"]}

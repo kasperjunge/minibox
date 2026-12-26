@@ -7,6 +7,7 @@ import yaml
 
 from . import (
     acceptance,
+    activity,
     bundle,
     checklist,
     checkup,
@@ -40,6 +41,8 @@ class Destination:
             or not {"checked_at", "docker_ready", "issues", "review"} <= report.keys()
         ):
             raise RuntimeError("Update Minibox on the remote Mac for dashboard support.")
+        if "activity" in report:
+            report["activity"] = activity.validated(report["activity"])
         report.pop("logs_enabled", None)
         for app in report["apps"]:
             if (

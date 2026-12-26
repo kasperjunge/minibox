@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 from typer.testing import CliRunner
 
-from minibox import cloudflare, docker, reachability, runtime, tailscale
+from minibox import activity, cloudflare, docker, reachability, runtime, tailscale
 from minibox.cli import app
 
 runner = CliRunner()
@@ -36,7 +36,8 @@ def cli(*args, fail=False):
     return json.loads(result.stdout)
 
 
-def test_lifecycle():
+def test_lifecycle(monkeypatch):
+    monkeypatch.setenv("MINIBOX_ACTOR", "agent")
     assert cli("init", "hello")["access"] == "local"
     assert "already exists" in cli("init", "hello", fail=True)["error"]
     preview = cli("deploy", "--dry-run")
@@ -44,6 +45,7 @@ def test_lifecycle():
     assert "provisional port" in runner.invoke(app, ["deploy", "--dry-run"]).output
     docker.compose.assert_not_called()
     docker.ensure_image.assert_not_called()
+    assert activity.recent(runtime.ROOT) == []
     deployed = cli("deploy")
     reachability.public_dns.assert_not_called()
     assert deployed["url"].startswith("http://127.0.0.1:")
@@ -54,6 +56,9 @@ def test_lifecycle():
     manifest.unlink()
     assert cli("stop", "hello")["status"] == "stopped"
     assert runtime.states() == []
+    events = activity.recent(runtime.ROOT)
+    assert [e["kind"] for e in events] == ["stopped", "deployed"]
+    assert all(e["source"] == "agent" for e in events)
     cloudflare.prepare.assert_not_called()
     tailscale.enable.assert_not_called()
 
@@ -106,6 +111,7 @@ def test_failed_replacement_preserves_active_app():
     old = cli("deploy")
     docker.probe.side_effect = RuntimeError("Not ready")
     assert "Not ready" in cli("deploy", fail=True)["error"]
+    assert activity.recent(runtime.ROOT)[0]["kind"] == "deploy_failed"
     assert runtime.state("hello")["project"] == old["project"]
     assert docker.compose.call_args.args[1] != old["project"]
     docker.probe.side_effect = None
@@ -278,6 +284,11 @@ def test_source_recovery(tmp_path):
     assert runtime.state("hello")["project"] == old["project"]
     docker.probe.side_effect = None
     row = cli(*args, "--apply")
+    assert [e["kind"] for e in activity.recent(runtime.ROOT)] == [
+        "rollback",
+        "rollback_failed",
+        "deployed",
+    ]
     assert (runtime.project_dir(row) / "public/index.html").read_text() == "before"
     assert page.read_text() == "after"
     assert cli("deploy")["status"] == "running"
@@ -841,10 +852,12 @@ def test_dashboard_over_ssh(ssh, monkeypatch):
             "issues": [],
             "review": [],
             "logs_enabled": True,
+            "activity": [{"kind": "clear", "source": "monitor", "time": 1}, {"raw": "sensitive"}],
         },
     )
     report = cli("ui", "--server", "home")
     assert report["server"] == "home" and "logs_enabled" not in report
+    assert [e["kind"] for e in report["activity"]] == ["clear"]
     assert [row["url"] for row in report["apps"]] == [None, None] + ["https://demo.example.org"] * 3
     assert ssh.call_args.args[0][-1].endswith("minibox ui --json")
     assert ssh.call_args.kwargs["timeout"] < 25

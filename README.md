@@ -138,6 +138,19 @@ Use `minibox ui --no-open` to print it, or `minibox ui --json` for one sample
 without starting a server. Press Ctrl+C in Terminal to stop the dashboard.
 See the [dashboard plan](docs/dashboard-plan.md) for future iterations.
 
+### Activity
+
+The dashboard shows the latest five events. Filter by source or expand
+to see up to 100 stored on the hosting Mac. History starts with this
+version. It covers deployments, rollbacks, stops, cleanup, Compose links,
+setup preferences and manual checks. Previews leave no events.
+
+The [scheduled monitor](docs/maintenance.md) records failed checks and
+returns to health when it observes them. Dashboard refreshes never
+record incidents. A passing check cannot establish when service resumed
+or what fixed it. Agent labels are self-reported via `MINIBOX_ACTOR=agent`.
+History is best effort and excludes raw errors, URLs and command lines.
+
 ### Keep the dashboard running
 
 On the hosting Mac, use a stable Minibox installation. A user LaunchAgent

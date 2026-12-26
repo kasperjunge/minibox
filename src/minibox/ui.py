@@ -10,7 +10,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 
-from . import checklist, checkup, dashboard, maintenance, server
+from . import activity, checklist, checkup, dashboard, maintenance, runtime, server
 from .config import NAME
 from .targets import Destination
 
@@ -47,6 +47,7 @@ def snapshot() -> dict:
     return {
         **report,
         **dashboard.metrics(),
+        "activity": activity.recent(runtime.ROOT),
         "setup": setup,
         "issues": checks["issues"],
         "review": checks["review"],

@@ -21,7 +21,7 @@ A public status page would be a separate product decision.
   agent works. Show prerequisites, manual handoffs and verified progress.
 - [x] **5. Persistent hosting.** Optional background service with private
   Tailscale access, explicit authorization, uninstall and recovery tests.
-- [ ] **6. Activity.** Record deployments, incidents, recovery and agent actions
+- [x] **6. Activity.** Record deployments, incidents, recovery and agent actions
   locally with bounded retention. Distinguish observed events from inference.
 - [ ] **7. Management, if needed.** Evaluate against daily use. Require
   authentication, scoped actions, previews and confirmation before writes.
@@ -79,3 +79,13 @@ partial installation, repair and removal. A temporary wheel ran under a
 separate macOS LaunchAgent with an isolated home directory. The loopback
 page kept its URL after a forced restart. Removal unloaded the test job.
 Live tailnet access and an actual logout and sign-in remain untested.
+
+## Iteration 6 verification
+
+Host history retains up to 100 events. Monitor entries compare adjacent
+scheduled checks. Agents opt into attribution with `MINIBOX_ACTOR=agent`.
+Offline tests cover concurrent writes, retention, invalid entries, previews,
+rollbacks, Compose links, SSH forwarding and repeated monitor failures.
+Headless Chrome tested the installed wheel at desktop and phone widths
+with three live apps and isolated synthetic history. No live incident
+or remote deployment was triggered.

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import docker
+from . import activity, docker
 from .config import NAME, Port
 
 LABEL = r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
@@ -123,6 +123,7 @@ def register(
             raise ValueError("No matching Compose registration.")
         if apply:
             path.unlink()
+            activity.record(runtime.ROOT, "unlinked", name)
         return {"name": name, "status": "unlinked" if apply else "would unlink"}
     if any((folder / f).exists() for f in ("state.json", "pending.json")):
         raise ValueError("Name already used by a native deployment.")
@@ -147,4 +148,5 @@ def register(
     if apply and not path.exists():
         path.parent.mkdir(mode=0o700, exist_ok=True)
         runtime.write(path, link.model_dump())
+        activity.record(runtime.ROOT, "linked", name)
     return {**link.row(), "status": "linked" if apply else "planned", "http": "passed"}

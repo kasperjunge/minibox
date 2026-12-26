@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from typer.testing import CliRunner
 
-from minibox import acceptance, docker, maintenance, remote, runtime, server
+from minibox import acceptance, activity, docker, maintenance, remote, runtime, server
 from minibox.cli import app
 
 runner = CliRunner()
@@ -173,6 +173,11 @@ def test_setup_evidence_follows_deployment_and_health():
     replaced = setup_report()
     assert replaced["next"]["id"] == "app.blog.headless"
     assert replaced["tasks"][-1]["id"] == "app.blog.private"
+    assert [row["kind"] for row in activity.recent(runtime.ROOT)] == [
+        "check_recorded",
+        "check_recorded",
+        "preferences",
+    ]
 
 
 def test_invalid_setup_snapshot_is_preserved():

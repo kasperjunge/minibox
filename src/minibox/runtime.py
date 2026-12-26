@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from . import bundle, cloudflare, docker, lima, linked, tailscale
+from . import activity, bundle, cloudflare, docker, lima, linked, tailscale
 from .compose import CURL, render
 from .config import NAME, App, load, mount
 
@@ -127,6 +127,7 @@ def stop(name: str, *, dry_run: bool = False) -> dict:
         remove(staged, staged=True)
     if active:
         remove(active, staged=False)
+    activity.record(ROOT, "stopped" if active else "cleaned", name)
     return {**result, "status": "stopped"}
 
 
@@ -293,6 +294,7 @@ def deploy(
             if app.https_port:
                 tailscale.enable(app.https_port, row["local_port"])
     except (Exception, KeyboardInterrupt) as exc:
+        activity.record(ROOT, "rollback_failed" if rollback else "deploy_failed", app.name)
         try:
             if pending.exists():
                 discard_pending(app.name)
@@ -305,6 +307,7 @@ def deploy(
                 f"{exc}. Cleanup failed: {cleanup}. Retry 'minibox stop {app.name}'."
             ) from exc
         raise
+    activity.record(ROOT, "rollback" if rollback else "deployed", app.name)
     return {**row, "status": "running"}
 
 

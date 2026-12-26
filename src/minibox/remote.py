@@ -7,7 +7,7 @@ import shlex
 import subprocess
 from pathlib import Path
 
-from . import lima, runtime
+from . import activity, lima, runtime
 from .config import NAME
 
 
@@ -89,6 +89,8 @@ def shell(alias: str) -> None:
 def call(alias: str, *args: str, payload: bytes = b""):
     """Run on an already resolved SSH alias."""
     command = 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" '
+    if activity.agent_requested():
+        command += "MINIBOX_ACTOR=agent "
     if lima.active.get():
         args = ("lima", *(args[1:] if args[0] == "server" else args))
     depth = 2 if args[0] in ("server", "lima") else 1

@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from . import acceptance, health, maintenance, runtime, server
+from . import acceptance, activity, health, maintenance, runtime, server
 from .config import flat_yaml
 
 TITLES = {
@@ -106,6 +106,8 @@ def collect(profile: str | None = None, plan: Plan | None = None, *, dry_run: bo
         snapshot = {"profile": plan.profile, "goals": report["goals"], "completed": completed}
         if not dry_run and snapshot != saved:
             runtime.write(path, snapshot)
+            if plan.profile != saved.get("profile") or report["goals"] != saved.get("goals"):
+                activity.record(runtime.ROOT, "preferences")
         return report
 
 

@@ -569,3 +569,63 @@ body[data-server]:not([data-server=""]) #hero img {
     display: block;
   }
 }
+#activity .label {
+  margin: 30px 0 12px;
+}
+#activity h2 {
+  margin: 0;
+}
+#activity-filter {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: var(--line);
+  border-radius: 9px;
+  padding: 6px 10px;
+}
+#timeline {
+  margin: 0;
+  padding: 0 20px;
+  list-style: none;
+}
+#timeline li:not(.empty) {
+  display: grid;
+  grid-template-columns: 12px 1fr auto auto;
+  gap: 14px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+#timeline li:not(.empty)::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border: var(--line);
+  border-radius: 50%;
+  background: #ae9afe;
+}
+#timeline li.failed::before {
+  background: #ff935f;
+}
+#timeline li.recovered::before {
+  background: #4dcd89;
+}
+#timeline time {
+  color: var(--muted);
+  font-size: 13px;
+}
+#more {
+  margin: 16px auto;
+}
+#more[hidden] {
+  display: none;
+}
+@media (max-width: 740px) {
+  #timeline li:not(.empty) {
+    grid-template-columns: 12px 1fr;
+    gap: 3px 12px;
+  }
+  #timeline time,
+  #timeline small {
+    grid-column: 2;
+  }
+}
