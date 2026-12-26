@@ -15,7 +15,7 @@ from rich.console import Console
 from rich.table import Table
 
 from . import docker, maintenance, reboot, recovery, remote, runtime, schedule, server
-from .config import App
+from .config import NAME, App
 
 app = typer.Typer(
     invoke_without_command=True,
@@ -42,20 +42,28 @@ def main(
     ] = False,
 ):
     """Show a local dashboard when no command is given."""
+    ctx.ensure_object(dict)["mascot"] = not no_mascot
     if ctx.invoked_subcommand is not None:
         if json_output:
             typer.echo(json.dumps({"error": "Place --json after the subcommand."}))
             raise typer.Exit(2)
         return
 
+    show_dashboard(json_output, mascot=not no_mascot)
+
+
+def show_dashboard(json_output: bool, *, mascot: bool, interval: int | None = None):
     from . import dashboard
 
     with errors(json_output):
+        if interval and not json_output and out.is_terminal and not out.is_dumb_terminal:
+            dashboard.watch(out, interval, mascot=mascot)
+            return
         report = dashboard.snapshot()
         if json_output:
             typer.echo(json.dumps(report))
         else:
-            dashboard.show(out, report, mascot=not no_mascot)
+            dashboard.show(out, report, mascot=mascot)
 
 
 def default_manifest() -> Path:
@@ -192,6 +200,54 @@ def deploy(
             row["server"] = target
             message = f"Server {target} (loopback URLs open on that server)\n{message}"
         emit(row, json_output, message)
+
+
+@app.command("open")
+def open_app(name: str, json_output: Json = False):
+    """Open a running app on this Mac. With --json, only return its URL."""
+    import webbrowser
+
+    with errors(json_output):
+        if not re.fullmatch(NAME, name):
+            raise ValueError("Invalid app name.")
+        docker.check_local()
+        row = next((r for r in runtime.listing() if r["name"] == name), None)
+        if row is None:
+            raise ValueError(f"No deployment named {name}. Run 'minibox list'.")
+        runtime.check_engine(row)
+        if row["status"] != "running":
+            raise RuntimeError(f"{name} is not running. Check 'minibox logs {name}'.")
+        url = row.get("url") or ""
+        if row["access"] == "local":
+            port = row.get("local_port")
+            valid = (
+                isinstance(port, int)
+                and 1024 <= port <= 65535
+                and url == f"http://127.0.0.1:{port}"
+            )
+        elif row["access"] == "private":
+            host, _, port_text = url.rpartition(":")
+            valid = port_text == str(row["https_port"]) and re.fullmatch(
+                r"https://[a-zA-Z0-9.-]+", host
+            )
+        else:
+            valid = url == f"https://{row['domain']}" and re.fullmatch(r"https://[a-z0-9.-]+", url)
+        if not valid:
+            raise ValueError("Invalid deployment URL.")
+        if not json_output and not webbrowser.open(url):
+            raise RuntimeError(f"Could not launch the browser. Open {url} manually.")
+        emit({"name": name, "url": url}, json_output, f"Opening {url}")
+
+
+@app.command()
+def top(
+    ctx: typer.Context,
+    interval: Annotated[int, typer.Option(min=1, help="Seconds between samples.")] = 3,
+    no_mascot: Annotated[bool, typer.Option("--no-mascot", help="Hide Mochi.")] = False,
+    json_output: Json = False,
+):
+    """Refresh the local dashboard until Ctrl+C. Pipes and --json get one snapshot."""
+    show_dashboard(json_output, mascot=ctx.obj["mascot"] and not no_mascot, interval=interval)
 
 
 @app.command("list")

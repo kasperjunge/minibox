@@ -1,8 +1,11 @@
-"""One read-only snapshot of this Mac and its managed apps."""
+"""Read-only snapshots of this Mac and its managed apps."""
+
+import time
 
 import psutil
 from rich import box
 from rich.console import Console, Group
+from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -77,7 +80,7 @@ def deployments(apps: list[dict], width: int) -> Table | Text:
     return compact or table
 
 
-def show(out: Console, report: dict, *, mascot: bool) -> None:
+def panel(out: Console, report: dict, *, mascot: bool) -> Panel:
     apps = report["apps"]
     running = sum(row["status"] == "running" for row in apps)
     width = min(out.width, 78)
@@ -105,17 +108,32 @@ def show(out: Console, report: dict, *, mascot: bool) -> None:
     else:
         header.add_row(info)
     body = Group(header, Text(""), resources(report, width), Text(""), deployments(apps, width))
-    out.print(
-        Panel(
-            body,
-            title=" minibox ",
-            title_align="left",
-            border_style="cyan",
-            width=width,
-            padding=(1, 2),
-        )
+    return Panel(
+        body,
+        title=" minibox ",
+        title_align="left",
+        border_style="cyan",
+        width=width,
+        padding=(1, 2),
     )
+
+
+def show(out: Console, report: dict, *, mascot: bool) -> None:
+    out.print(panel(out, report, mascot=mascot))
     hint = "  minibox --help"
-    if width >= 44:
+    if out.width >= 44:
         hint += "  ·  minibox server status"
     out.print(hint, style="dim")
+
+
+def watch(out: Console, interval: int, *, mascot: bool) -> None:
+    try:
+        with Live(console=out, auto_refresh=False, screen=True) as live:
+            while True:
+                start = time.monotonic()
+                view = panel(out, snapshot(), mascot=mascot)
+                hint = Text(f"  Live · {interval}s · Ctrl+C to exit", style="dim")
+                live.update(Group(view, hint), refresh=True)
+                time.sleep(max(0, interval - (time.monotonic() - start)))
+    except KeyboardInterrupt:
+        return

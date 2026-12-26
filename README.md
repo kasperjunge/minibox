@@ -31,6 +31,13 @@ there are no deployments.
 Use `minibox --no-mascot` to hide Mochi, `minibox --json` for scripts,
 or `minibox --help` for all commands.
 
+Run `minibox top` for a live view. It refreshes every three seconds.
+Use `--interval 5` to change the pace and Ctrl+C to exit. Piping the
+output or adding `--json` returns one snapshot.
+
+Run `minibox open blog` to open a running app in your default browser.
+Use `minibox open blog --json` to get its URL without opening a browser.
+
 ## Try it locally
 
 Install [uv](https://docs.astral.sh/uv/) and start [Docker Desktop](https://www.docker.com/products/docker-desktop/).

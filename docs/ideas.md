@@ -23,8 +23,8 @@ Keep terminal artwork optional. Keep JSON output free of decoration.
 ## 2. Terminal dashboard and shortcuts
 
 - [x] Show host model, uptime, CPU, memory, disk and app status, access and memory when running `minibox` without arguments.
-- [ ] `minibox open NAME` opens an app in the browser.
-- [ ] `minibox top` shows live resource use.
+- [x] `minibox open NAME` opens an app in the browser.
+- [x] `minibox top` shows live resource use.
 - [ ] `minibox watch` redeploys on file changes.
 - [ ] `minibox ssh` connects to a configured Mac.
 - [ ] `minibox templates` browses starter apps.
