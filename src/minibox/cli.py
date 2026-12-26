@@ -6,7 +6,7 @@ import shutil
 import sys
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 import yaml
@@ -498,6 +498,35 @@ def doctor(json_output: Json = False):
 server_app = typer.Typer(no_args_is_help=True, help="Prepare and inspect this Mac.")
 app.add_typer(server_app, name="server")
 Personal = Annotated[bool, typer.Option("--personal", help="Keep existing power preferences.")]
+
+
+@app.command()
+def setup(
+    action: Annotated[Literal["status", "next", "resume", "check"], typer.Argument()] = "status",
+    personal: Personal = False,
+    dedicated: Annotated[
+        bool, typer.Option("--dedicated", help="Include dedicated server power checks.")
+    ] = False,
+    target: Target = None,
+    json_output: Json = False,
+):
+    """Refresh the saved setup checklist. Defaults to personal on first use."""
+    from . import checklist
+
+    with errors(json_output):
+        if personal and dedicated:
+            raise ValueError("Choose either --personal or --dedicated.")
+        profile = "personal" if personal else "dedicated" if dedicated else None
+        if target is None:
+            report = checklist.collect(profile)
+        else:
+            flags = [f"--{profile}"] if profile else []
+            report = remote.call(target, "setup", action, *flags)
+            report["server"] = target
+        message = checklist.summary(report, action == "next")
+        if target is not None:
+            message = f"Server {target} · instructions run on the host\n{message}"
+        emit(report, json_output, message)
 
 
 @app.command()

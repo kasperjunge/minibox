@@ -186,6 +186,31 @@ def receive(payload: bytes, **options) -> dict:
         return runtime.deploy(manifest, remote=True, **options)
 
 
+def acceptance_steps(access: str) -> dict:
+    steps = {
+        "headless": "Check the app with the display asleep.",
+        "docker": "After a planned Docker restart, verify the app responds.",
+        "reboot": "Use --begin-reboot before restarting, then check the app and record success.",
+    }
+    if access == "private":
+        steps["private"] = "Open from an allowed tailnet device and verify denial off-tailnet."
+    elif access == "protected":
+        steps["signed-out"] = "In a fresh signed-out browser, verify the app is blocked."
+        steps["authorized"] = "Sign in as an allowed viewer and verify the app loads."
+    elif access == "public":
+        steps["public"] = "Verify anonymous access from outside the home network."
+    return steps
+
+
+def acceptance_progress(row: dict, reset: bool = False) -> dict:
+    file = runtime.project_dir(row) / "acceptance.json"
+    if not reset and file.exists():
+        previous = json.loads(file.read_text())
+        if previous["project"] == row["project"]:
+            return previous
+    return {"project": row["project"], "passed": []}
+
+
 def acceptance(name: str, passed: str | None, reset: bool, begin_reboot: bool = False) -> dict:
     docker.capacity()
     row = next((r for r in runtime.listing() if r["name"] == name), None)
@@ -196,18 +221,7 @@ def acceptance(name: str, passed: str | None, reset: bool, begin_reboot: bool = 
     if row["status"] == "running" and row["access"] in ("local", "private"):
         docker.wait_local(row["local_port"])
         http = "passed"
-    steps = {
-        "headless": "Check the app with the display asleep.",
-        "docker": "After a planned Docker restart, verify the app responds.",
-        "reboot": "Use --begin-reboot before restarting, then check the app and record success.",
-    }
-    if row["access"] == "private":
-        steps["private"] = "Open from an allowed tailnet device and verify denial off-tailnet."
-    elif row["access"] == "protected":
-        steps["signed-out"] = "In a fresh signed-out browser, verify the app is blocked."
-        steps["authorized"] = "Sign in as an allowed viewer and verify the app loads."
-    elif row["access"] == "public":
-        steps["public"] = "Verify anonymous access from outside the home network."
+    steps = acceptance_steps(row["access"])
     if (passed is not None and passed not in steps) or (
         (passed is not None or begin_reboot) and row["status"] != "running"
     ):
@@ -216,11 +230,7 @@ def acceptance(name: str, passed: str | None, reset: bool, begin_reboot: bool = 
         if runtime.state(name)["project"] != row["project"]:
             raise RuntimeError("Deployment changed. Run server test again.")
         file = runtime.project_dir(row) / "acceptance.json"
-        progress = {"project": row["project"], "passed": []}
-        if file.exists() and not reset:
-            previous = json.loads(file.read_text())
-            if previous["project"] == row["project"]:
-                progress = previous
+        progress = acceptance_progress(row, reset)
         if begin_reboot or passed == "reboot":
             session = server.boot_session()
             if begin_reboot:

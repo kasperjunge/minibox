@@ -529,3 +529,19 @@ def test_remote_dns_delay_and_recheck(ssh):
     reachability.local_dns.return_value = "resolved"
     assert cli(*retry)["verification"]["live"]
     cloudflare.publish.assert_called_once()
+
+
+def test_remote_setup_checklist(ssh, monkeypatch):
+    from minibox import maintenance, server
+
+    monkeypatch.setattr(server, "read", lambda *args: "")
+    monkeypatch.setattr(server, "startup", lambda: True)
+    monkeypatch.setattr(server, "power", lambda: {"sleep": 0, "autorestart": 1})
+    monkeypatch.setattr(
+        maintenance, "audit", lambda: {"firewall": "enabled", "permission_warnings": 0}
+    )
+    docker.run.side_effect = None
+    docker.run.return_value = ""
+    result = cli("setup", "status", "--server", "home", "--dedicated")
+    assert result["server"] == "home" and result["profile"] == "dedicated"
+    assert cli("setup", "next", "--server", "home")["next"]["id"] == "apps.first"

@@ -145,6 +145,27 @@ Verify shared access from another device too.
 
 ## Keep the Mac running
 
+Run `minibox setup` to see your checklist. It refreshes live checks and
+saves progress on the host without changing system settings or deployments.
+
+```sh
+minibox setup status --dedicated
+minibox setup next
+minibox setup resume --json
+```
+
+The first run defaults to personal use. Choose `--dedicated` to include AC
+power and Docker sign-in checks or `--personal` to switch back. Add
+`--server ALIAS` for a saved Mac. Instructions refer to the hosting Mac.
+
+Each run rechecks prerequisites and shows what reopened since the previous
+run. `status`, `resume` and `check` show the full checklist. `next` highlights
+one task. JSON includes all tasks, dependencies, progress, advisory reviews
+and the next action. Check `status` for `complete` or `incomplete`.
+
+Record verified manual results with [server test](docs/remote.md#live-acceptance).
+Replacing an app starts fresh manual checks. See the [onboarding roadmap](docs/journeys.md).
+
 <details>
 <summary><strong>Prepare a personal or dedicated Mac mini</strong></summary>
 

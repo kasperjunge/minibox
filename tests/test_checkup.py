@@ -108,3 +108,73 @@ def test_remote_failure_retains_report(monkeypatch):
     assert report("--server", "home", fail=True) == {**local, "server": "home"}
     assert run.call_args.args[0][-1].endswith("minibox checkup --json")
     docker.capacity.assert_called_once()
+
+
+def setup_report(*args):
+    result = runner.invoke(app, ["setup", *args, "--json"], catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    return json.loads(result.output)
+
+
+def test_setup_saves_profile_and_rechecks_power(monkeypatch):
+    assert setup_report()["next"]["id"] == "apps.first"
+    initial = setup_report("status", "--dedicated")
+    assert initial["next"]["id"] == "apps.first"
+    monkeypatch.setattr(server, "power", lambda: {"sleep": 10})
+    resumed = setup_report("resume")
+    assert resumed["profile"] == "dedicated"
+    assert resumed["reopened"] == ["power.sleep", "power.autorestart"]
+    assert resumed["next"]["id"] == "power.sleep"
+    assert resumed["tasks"][1]["status"] == "unknown"
+    assert setup_report("next", "--personal")["next"]["id"] == "apps.first"
+    assert setup_report()["profile"] == "personal"
+    assert runner.invoke(app, ["setup", "--personal", "--dedicated"]).exit_code == 1
+
+
+def test_setup_blocks_dependent_work(host, monkeypatch):
+    host["firewall"] = "unknown"
+    monkeypatch.setattr(server, "startup", lambda: None)
+    docker.capacity.side_effect = RuntimeError("offline")
+    result = setup_report("check")
+    assert result["next"]["id"] == "docker.ready"
+    assert [t["status"] for t in result["tasks"]] == ["pending", "blocked", "blocked"]
+    assert len(result["review"]) == 2
+    assert "docker.ready" in result["tasks"][1]["requires"]
+    assert "Docker and Compose" in runner.invoke(app, ["setup", "next"]).output
+
+
+def test_setup_evidence_follows_deployment_and_health():
+    row = deployment(project="hd-blog-12345678", url="local")
+    runtime.listing.return_value = [row]
+    runtime.project_dir(row).mkdir(parents=True)
+    runtime.write(runtime.directory("blog") / "state.json", row)
+    assert setup_report()["next"]["verification"] == "manual"
+    for step in ("headless", "docker"):
+        remote.acceptance("blog", step, False)
+    assert "--begin-reboot" in setup_report()["next"]["instruction"]
+    runtime.write(
+        runtime.project_dir(row) / "acceptance.json",
+        {"project": row["project"], "passed": ["headless", "docker", "reboot"]},
+    )
+    result = setup_report()
+    assert result["status"] == "complete" and result["next"] is None
+    assert result["progress"]["completed"] == result["progress"]["total"]
+    docker.wait_local.side_effect = RuntimeError("down")
+    degraded = setup_report()
+    assert degraded["next"]["id"] == "app.blog"
+    assert degraded["tasks"][-1]["status"] == "blocked"
+    docker.wait_local.side_effect = None
+    assert setup_report()["status"] == "complete"
+    row.update(project="hd-blog-87654321", access="private")
+    runtime.write(runtime.directory("blog") / "state.json", row)
+    replaced = setup_report()
+    assert replaced["next"]["id"] == "app.blog.headless"
+    assert replaced["tasks"][-1]["id"] == "app.blog.private"
+
+
+def test_invalid_setup_snapshot_is_preserved():
+    path = runtime.ROOT / "setup.json"
+    path.write_text("[]")
+    result = runner.invoke(app, ["setup", "--json"])
+    assert result.exit_code == 1 and "Invalid setup" in result.output
+    assert path.read_text() == "[]"
