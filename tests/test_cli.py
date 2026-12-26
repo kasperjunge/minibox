@@ -166,8 +166,13 @@ def ssh(monkeypatch):
         assert args[0] == "ssh" and args[-2] == "mini"
         assert "-oStrictHostKeyChecking=yes" in args
         command = shlex.split(args[-1])
+        actor = "agent" if command[1] == "MINIBOX_ACTOR=agent" else None
+        if actor:
+            command.pop(1)
         assert command[1] == "minibox"
-        result = runner.invoke(app, command[2:], input=input, catch_exceptions=False)
+        result = runner.invoke(
+            app, command[2:], input=input, env={"MINIBOX_ACTOR": actor}, catch_exceptions=False
+        )
         return subprocess.CompletedProcess(args, result.exit_code, result.stdout_bytes)
 
     transport = Mock(side_effect=dispatch)
@@ -176,7 +181,8 @@ def ssh(monkeypatch):
     return transport
 
 
-def test_remote_static_lifecycle(ssh):
+def test_remote_static_lifecycle(ssh, monkeypatch):
+    monkeypatch.setenv("MINIBOX_ACTOR", "agent")
     cli("init", "hello")
     Path("unrelated").write_text("excluded")
     args = ("deploy", "--server", "home")
@@ -184,6 +190,7 @@ def test_remote_static_lifecycle(ssh):
     assert runtime.states() == []
     docker.compose.assert_not_called()
     row = cli(*args)
+    assert activity.recent(runtime.ROOT)[0]["source"] == "agent"
     assert ssh.call_count == 3
     assert "--dry-run" in ssh.call_args_list[-2].args[0][-1]
     assert set(json.loads(ssh.call_args.kwargs["input"])["files"]) == {"index.html"}
