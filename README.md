@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/mochi-deploy.gif" width="192" alt="Mochi the hamster running in a wheel on top of a Mac mini">
+  <img src="docs/assets/mochi.png" width="192" alt="Mochi the hamster peeking out of a Mac mini">
 </p>
 
 <h1 align="center">minibox</h1>
@@ -95,13 +95,14 @@ need my help. Keep my apps local.”
 The agent uses the saved checklist, verifies changes and leaves manual
 tests pending until someone confirms the result. To inspect a proposed plan
 without saving it, run `minibox setup --plan plan.yaml --dry-run --json`.
-On the host, `minibox server setup --dedicated --only sleep --dry-run --json`
+On the host, `minibox setup power --only sleep --dry-run --json`
 previews just idle sleep. Substitute `autorestart` for power recovery.
 
 ## Dashboard
 
-Run `minibox` for a snapshot or `minibox top` to watch live. Mochi naps
-when there are no deployments.
+Run `minibox` for a snapshot or `minibox status --watch` to watch live. Mochi naps
+when there are no deployments. `minibox status --json` returns one host
+snapshot with an `apps` array. Use `minibox list --json` for a flat inventory.
 
 ```text
   ◖ ⚡ ◗     Mac16,10 · Apple M4
@@ -117,7 +118,7 @@ when there are no deployments.
  notes     running   private    92 / 512 MiB
 ```
 
-Find URLs with `minibox status --stats`, read logs with `minibox logs focus`,
+Find URLs with `minibox status`, read logs with `minibox logs focus`,
 or run `minibox check` for a health report.
 
 Every command accepts `--json`. Use `minibox --help` to explore or
@@ -147,7 +148,7 @@ Follow the [hosting guide](docs/hosting.md) and preview with
 
 For Cloudflare deployments, Minibox checks public DNS, local DNS and HTTPS
 from the computer running the command. If DNS is still catching up, retry
-with `minibox verify NAME` (add `--server ALIAS` for SSH). The app stays running.
+with `minibox check NAME` (add `--server ALIAS` for SSH). The app stays running.
 Verify shared access from another device too.
 
 ## Keep the Mac running
@@ -174,9 +175,9 @@ Run `minibox setup` to see your checklist. It refreshes live checks and
 saves progress on the host without changing system settings or deployments.
 
 ```sh
-minibox setup status --dedicated
+minibox setup --dedicated
 minibox setup next
-minibox setup resume --json
+minibox setup --json
 ```
 
 Without a plan or guide, the first run defaults to personal use. Choose `--dedicated` to include AC
@@ -184,40 +185,42 @@ power and Docker sign-in checks or `--personal` to switch back. Add
 `--server ALIAS` for a saved Mac. Instructions refer to the hosting Mac.
 
 Each run rechecks prerequisites and shows what reopened since the previous
-run. `status`, `resume` and `check` show the full checklist. `next` highlights
+run. `minibox setup next` highlights
 one task. JSON includes all tasks, dependencies, progress, advisory reviews
 and the next action. Check `status` for `complete` or `incomplete`.
 
-Record verified manual results with [server test](docs/remote.md#live-acceptance).
+Record verified manual results with [`minibox check NAME --manual`](docs/remote.md#live-acceptance).
 Replacing an app starts fresh manual checks. See the [onboarding roadmap](docs/journeys.md).
 
 <details>
 <summary><strong>Prepare a personal or dedicated Mac mini</strong></summary>
 
 ```sh
-minibox server doctor
-minibox server setup --dry-run --json
-minibox server setup
-minibox server status
+minibox setup guide
+minibox setup power --only sleep --dry-run --json
+minibox status
 ```
 
 - **Personal** keeps your power preferences.
 - **Dedicated** proposes disabling idle sleep on AC and restarting after power loss.
 - **Before sign-in** adds an [experimental VM](docs/lima.md) for local apps after disk unlock.
 
-Use `--personal`, `--dedicated` or `--before-login` to select a profile.
-Without a choice, `--dry-run`, `--json` and `--apply` use the dedicated profile.
-Review the preview before using `--apply` and save the printed undo commands.
+On the host, `minibox setup power` previews both AC settings. Save the undo
+commands. Apply only the reviewed scope with `--only sleep --apply`,
+`--only autorestart --apply` or `--dedicated --apply`. This does not change
+the saved checklist profile.
 
 </details>
 
 <details>
 <summary><strong>Monitor apps, back up sources and test recovery</strong></summary>
 
-Run `minibox check --server home` to check a saved Mac. Operational issues
+Run `minibox check --server home` to check a saved Mac using its setup profile
+(personal by default). Use `minibox check NAME` for one app or
+`minibox check --strict` for monitoring. Operational issues
 return a nonzero exit code. Settings marked for review are advisory.
 
-Run `minibox server audit` to review access and `minibox server schedule install`
+Run `minibox check --security` to review access and `minibox server schedule install`
 to preview periodic checks. See [maintenance](docs/maintenance.md) for
 heartbeat alerts, source backups and rollback.
 
