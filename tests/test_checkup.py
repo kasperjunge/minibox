@@ -59,6 +59,7 @@ def test_empty_and_healthy():
 
 
 def test_advisories_and_personal_profile(host, monkeypatch):
+    setup_report("--dedicated")
     host.update(firewall="disabled", remote_login="unknown", permission_warnings=1)
     monkeypatch.setattr(server, "power", lambda: {"sleep": 10, "autorestart": 1})
     monkeypatch.setattr(server, "filevault", lambda: None)
@@ -118,10 +119,10 @@ def setup_report(*args):
 
 def test_setup_saves_profile_and_rechecks_power(monkeypatch):
     assert setup_report()["next"]["id"] == "apps.first"
-    initial = setup_report("status", "--dedicated")
+    initial = setup_report("--dedicated")
     assert initial["next"]["id"] == "apps.first"
     monkeypatch.setattr(server, "power", lambda: {"sleep": 10})
-    resumed = setup_report("resume")
+    resumed = setup_report()
     assert resumed["profile"] == "dedicated"
     assert resumed["reopened"] == ["power.sleep", "power.autorestart"]
     assert resumed["next"]["id"] == "power.sleep"
@@ -135,7 +136,7 @@ def test_setup_blocks_dependent_work(host, monkeypatch):
     host["firewall"] = "unknown"
     monkeypatch.setattr(server, "startup", lambda: None)
     docker.capacity.side_effect = RuntimeError("offline")
-    result = setup_report("check")
+    result = setup_report()
     assert result["next"]["id"] == "docker.ready"
     assert [t["status"] for t in result["tasks"]] == ["pending", "blocked", "blocked"]
     assert len(result["review"]) == 2
@@ -197,7 +198,7 @@ def test_guide_roundtrip_and_persistence(tmp_path, monkeypatch):
         "domain": True,
         "recovery": False,
     }
-    saved = setup_report("resume")
+    saved = setup_report()
     tasks = {t["id"]: t["status"] for t in saved["tasks"]}
     assert tasks["ssh.login"] == "pending"
     assert tasks["private.connected"] == tasks["domain.certificate"] == "blocked"
@@ -265,7 +266,7 @@ def test_preview_preserves_preferences_and_reopened_tasks(tmp_path, monkeypatch)
     assert preview["profile"] == "personal" and not preview["goals"]["recovery"]
     assert setup_report("next", "--dry-run")["reopened"] == ["power.sleep"]
     assert snapshot.read_bytes() == original
-    assert setup_report("resume")["reopened"] == ["power.sleep"]
+    assert setup_report()["reopened"] == ["power.sleep"]
     assert not setup_report()["reopened"]
     for flags in (["guide"], ["--export", str(tmp_path / "export.yaml")]):
         assert runner.invoke(app, ["setup", "--dry-run", *flags]).exit_code == 1

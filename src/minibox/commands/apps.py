@@ -20,7 +20,7 @@ from .. import (
     starters,
 )
 from ..config import MANIFEST, NAME, App, default_manifest
-from .common import APPS, HOST, START, Json, Target, emit, err, errors, out
+from .common import APPS, START, Json, Target, emit, err, errors, out
 
 
 def templates(
@@ -162,22 +162,29 @@ def deploy(
 
 
 def verify_site(row: dict, target: str | None) -> str:
-    retry = f"minibox verify {row['name']}"
+    retry = f"minibox check {row['name']}"
     if target is not None:
         retry += f" --server {target}"
     row["verification"] = reachability.check(row["domain"], row["access"])
     return reachability.describe(row["verification"], row["access"], retry)
 
 
+def running_app(name: str, target: str | None) -> dict:
+    rows = remote.call(target, "list") if target is not None else runtime.listing()
+    row = next((r for r in rows if r["name"] == name), None)
+    if not row:
+        raise ValueError(f"No deployment named {name}. Run minibox status.")
+    if row["status"] != "running":
+        raise RuntimeError(f"{name} is not running. Check 'minibox logs {name}'.")
+    return row
+
+
 def verify(name: str, target: Target = None, json_output: Json = False):
     """Recheck a Cloudflare deployment from this computer without redeploying."""
     with errors(json_output):
-        rows = remote.call(target, "list") if target is not None else runtime.listing()
-        row = next((r for r in rows if r["name"] == name), None)
-        if not row or row["access"] not in ("public", "protected"):
+        row = running_app(name, target)
+        if row["access"] not in ("public", "protected"):
             raise ValueError("Choose a public or protected deployment from 'minibox status'.")
-        if row["status"] != "running":
-            raise RuntimeError(f"{name} is not running. Check 'minibox logs {name}'.")
         message = verify_site(row, target)
         emit(row, json_output, f"{name}  {row['url']}\n{message}")
 
@@ -396,7 +403,7 @@ def register(app: typer.Typer) -> None:
     app.command(
         rich_help_panel=START,
         short_help="Deploy or update an app. Local by default.",
-        epilog="Use minibox watch for local edits or minibox verify NAME to recheck a Cloudflare site.",
+        epilog="Use minibox watch for local edits or minibox check NAME to recheck a Cloudflare site.",
     )(deploy)
     app.command(
         "open",
@@ -406,9 +413,3 @@ def register(app: typer.Typer) -> None:
     )(open_app)
     app.command(rich_help_panel=APPS)(logs)
     app.command(rich_help_panel=APPS, short_help="Stop an app and remove its local services.")(stop)
-    app.command(
-        "status",
-        rich_help_panel=HOST,
-        short_help="List apps, URLs and resource limits.",
-        epilog="Run minibox top for a live dashboard or minibox server status for host resources.",
-    )(list_apps)

@@ -18,6 +18,7 @@ class AppState:
     budget_mb: int
     used_mb: float | None = None
     project: str | None = None
+    url: str | None = None
 
     @property
     def running(self) -> bool:
@@ -55,7 +56,7 @@ class Host:
     load_1m: float
     memory_mb: int | None
 
-    def overview(self) -> dict:
+    def overview(self, *, include_urls: bool = False) -> dict:
         return {
             "uptime_seconds": self.uptime_seconds,
             "load_1m": self.load_1m,
@@ -65,7 +66,12 @@ class Host:
             "docker_mb": self.engine.capacity_mb,
             "docker_error": self.engine.error,
             "apps": [
-                dict(app.summary(), budget_mb=app.budget_mb, used_mb=app.used_mb)
+                dict(
+                    app.summary(),
+                    budget_mb=app.budget_mb,
+                    used_mb=app.used_mb,
+                    **({"url": app.url} if include_urls else {}),
+                )
                 for app in self.engine.apps
             ],
             "limits_mb": self.engine.limits_mb,

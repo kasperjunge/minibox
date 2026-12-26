@@ -118,7 +118,7 @@ def test_public_command_discovery(report):
     for group in ("Get started", "Manage apps", "Manage your server", "Advanced"):
         assert group in help_text
     for command, related in {
-        "deploy": ["watch", "verify"],
+        "deploy": ["watch", "check"],
         "status": ["top"],
         "open": ["tunnel"],
         "backup": ["restore", "rollback"],

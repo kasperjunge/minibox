@@ -55,7 +55,7 @@ def check(
         raise ValueError("Choose a listed check on a running deployment.")
     with runtime.lock():
         if runtime.state(name)["project"] != row["project"]:
-            raise RuntimeError("Deployment changed. Run server test again.")
+            raise RuntimeError("Deployment changed. Repeat the manual check.")
         file = runtime.project_dir(row) / "acceptance.json"
         progress = load_progress(row, reset)
         if begin_reboot or passed == "reboot":

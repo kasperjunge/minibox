@@ -11,11 +11,11 @@ Lima instance name `minibox` for this workflow.
 
 ## Preview and deploy
 
-Choose option 3 in `minibox server setup` or preview the same plan directly.
+Preview on the host. Review all changes before applying.
 
 ```sh
-minibox server setup --before-login --dry-run --json
-minibox server setup --before-login
+minibox setup power --before-login --dry-run --json
+minibox setup power --before-login --apply
 ```
 
 If Lima is missing, [install it with Homebrew](https://formulae.brew.sh/formula/lima)

@@ -139,7 +139,7 @@ def onboarding() -> dict:
         blockers.append("Unset LIMA_HOME to use the dedicated instance.")
     if not state["installed"]:
         blockers.append(
-            "Install Lima (brew install lima), then rerun minibox server setup --before-login."
+            "Install Lima (brew install lima), then rerun minibox setup power --before-login."
         )
     elif not state["boot_supported"]:
         blockers.append("Update Lima to a version with boot autostart support.")

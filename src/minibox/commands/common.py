@@ -41,6 +41,8 @@ def emit(result, machine: bool, message: str):
 def errors(machine: bool):
     try:
         yield
+    except typer.Exit:
+        raise
     except (ValueError, RuntimeError, OSError, yaml.YAMLError) as exc:
         message = str(exc)
         if isinstance(exc, ValidationError):

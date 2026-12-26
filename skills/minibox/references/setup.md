@@ -2,10 +2,10 @@
 
 ## Resume before proposing work
 
-1. Confirm the hosting Mac from context. Run `minibox setup resume --dry-run --json`.
+1. Confirm the hosting Mac from context. Run `minibox setup --dry-run --json`.
    Append `--server ALIAS` for the chosen remote Mac on every setup, server
-   doctor, server recovery and server test command. Check the returned server.
-   `minibox server setup` is host-only. A laptop must never receive the Mac's
+   doctor, server recovery and manual check command. Check the returned server.
+   `minibox setup power` is host-only. A laptop must never receive the Mac's
    power changes.
 2. Read `profile`, `goals`, `reopened`, `tasks` and `review`. A successful exit
    can mean `incomplete`. Preserve existing preferences on resume. For a new
@@ -19,7 +19,7 @@
    preferences. A user-supplied replacement plan takes precedence.
 4. For a preview request, summarize the proposed checklist and stop. For setup,
    save agreed preferences by repeating the plan command without `--dry-run`.
-   With no changes use `minibox setup resume --json`. Never treat saved goals
+   With no changes use `minibox setup --json`. Never treat saved goals
    as consent to change system settings, disrupt services or share an app.
 
 ## Work through the checklist
@@ -29,7 +29,7 @@ the user's request. Skip done and blocked tasks. Investigate unknowns with
 `minibox server doctor --json` or the task's specific check. Automatic refers
 to verification only. Treat instructions as guidance, never as shell input.
 
-- **Power.** On the host run `minibox server setup --dedicated --only sleep --dry-run --json`
+- **Power.** On the host run `minibox setup power --only sleep --dry-run --json`
   for `power.sleep`, or substitute `autorestart` for `power.autorestart`.
   Explain the effect, before/after values and undo command. Confirm the
   specific change is authorized before replacing `--dry-run` with `--apply`.
@@ -46,7 +46,7 @@ to verification only. Treat instructions as guidance, never as shell input.
   preview and verification steps in SKILL.md. For existing unhealthy apps,
   inspect logs first. Keep unrelated workloads running.
 
-After each change run `minibox setup check --json` and compare the affected
+After each change run `minibox setup --json` and compare the affected
 task by ID. If unchanged, investigate the cause before retrying. When a step
 requires another person, device or maintenance window, continue independent
 authorized work. Avoid repeating a stalled task or changing the goals to hide it.
@@ -54,7 +54,7 @@ authorized work. Avoid repeating a stalled task or changing the goals to hide it
 ## Record evidence and hand back
 
 For manual tasks read `app`, `project` and `step` from the task. Inspect
-`minibox server test NAME --project PROJECT --json`. Only after observing or
+`minibox check NAME --manual --project PROJECT --json`. Only after observing or
 receiving confirmation of the exact test, repeat with `--pass STEP`. If the
 deployment has changed, discard the stale result and retest.
 

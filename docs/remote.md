@@ -20,7 +20,7 @@ From the laptop, register the alias and check the connection.
 ```sh
 minibox server add home mini
 minibox server doctor --server home
-minibox server status --server home
+minibox status --server home
 ```
 
 Run `minibox connect home` or `minibox connect --server home` in a terminal.
@@ -36,7 +36,7 @@ minibox deploy --server home --dry-run --json
 minibox deploy --server home
 minibox status --server home --stats
 minibox logs hello --server home
-minibox server test hello --server home
+minibox check hello --manual --server home
 ```
 
 Even a preview sends the validated manifest and static files over SSH. Static
@@ -66,7 +66,7 @@ Shared apps keep their existing HTTPS routes. For private or domain access, foll
 
 ## Live acceptance
 
-`server test` checks container state and probes the local gateway for running
+`check NAME --manual` checks container state and probes the local gateway for running
 local and private apps. Follow its manual steps on the appropriate devices.
 After each success, repeat the command with e.g. `--pass headless`.
 For reboot, first use `--begin-reboot` and only use `--pass reboot` after

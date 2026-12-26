@@ -113,6 +113,8 @@ def call(name: str, *args: str, payload: bytes = b""):
         command = args[depth - 1]
         if command == "recovery" and result.get("status") == "incomplete":
             return result
+        if command == "monitor" and result.get("issues"):
+            return result
         if command == "checkup" and result.get("status") == "issues":
             return result
     if proc.returncode:

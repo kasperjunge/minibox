@@ -526,9 +526,9 @@ def test_remote_dns_delay_and_recheck(ssh):
     assert "verification" not in runtime.state("hello")
     docker.run.side_effect = None
     docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
-    retry = ["verify", "hello", "--server", "home"]
+    retry = ["check", "hello", "--server", "home"]
     output = runner.invoke(app, retry).output
-    assert "cached" in output and "minibox verify hello --server home" in output
+    assert "cached" in output and "minibox check hello --server home" in output
     reachability.local_dns.return_value = "resolved"
     assert cli(*retry)["verification"]["live"]
     cloudflare.publish.assert_called_once()
@@ -541,12 +541,15 @@ def test_remote_setup_checklist(ssh, monkeypatch):
     monkeypatch.setattr(server, "startup", lambda: True)
     monkeypatch.setattr(server, "power", lambda: {"sleep": 0, "autorestart": 1})
     monkeypatch.setattr(
-        maintenance, "audit", lambda: {"firewall": "enabled", "permission_warnings": 0}
+        maintenance,
+        "audit",
+        lambda: {"firewall": "enabled", "permission_warnings": 0, "remote_login": "unknown"},
     )
     docker.run.side_effect = None
     docker.run.return_value = ""
-    result = cli("setup", "status", "--server", "home", "--dedicated")
+    result = cli("setup", "--server", "home", "--dedicated")
     assert result["server"] == "home" and result["profile"] == "dedicated"
+    assert cli("check", "--server", "home")["profile"] == "dedicated"
     assert cli("setup", "next", "--server", "home")["next"]["id"] == "apps.first"
     Path("setup-plan.yaml").write_text("profile: personal\nrecovery: false\n")
     preview = cli("setup", "--server", "home", "--plan", "setup-plan.yaml", "--dry-run")
@@ -558,10 +561,11 @@ def test_remote_setup_checklist(ssh, monkeypatch):
     assert ssh.call_args.kwargs["input"] == Path("copy.yaml").read_bytes()
 
 
-def test_public_commands_use_existing_remote_protocol(ssh):
+def test_public_commands_use_existing_remote_protocol(ssh, monkeypatch):
+    monkeypatch.setattr("minibox.server.read", lambda *args: "")
     docker.run.side_effect = None
     docker.run.return_value = ""
-    assert cli("status", "--server", "home") == cli("list", "--server", "home") == []
+    assert cli("status", "--server", "home")["apps"] == cli("list", "--server", "home") == []
     assert cli("connect", "home") == cli("ssh", "home")
 
 
@@ -574,3 +578,44 @@ def test_backup_and_ssh_share_source_format(ssh):
     assert Path("site.backup").read_bytes() == ssh.call_args.kwargs["input"]
     cli("restore", "site.backup", "restored")
     assert (Path("restored") / asset).read_bytes() == asset.read_bytes()
+
+
+def test_status_and_app_checks(ssh, monkeypatch):
+    monkeypatch.setattr("minibox.server.read", lambda *args: "")
+    cli("init", "hello")
+    row = cli("deploy")
+    docker.run.side_effect = None
+    docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
+    for target in ([], ["--server", "home"]):
+        snapshot = cli("status", "--watch", *target)
+        assert snapshot["apps"][0]["url"] == row["url"]
+        assert cli("check", "hello", *target)["http"] == "passed"
+    manual = ("check", "hello", "--manual", "--server", "home")
+    assert cli(*manual)["passed"] == []
+    assert "error" in cli(*manual, "--project", "stale", "--pass", "headless", fail=True)
+    assert cli(*manual, "--project", row["project"], "--pass", "headless")["passed"] == ["headless"]
+    reachability.public_dns.assert_not_called()
+
+
+def test_monitoring_and_security_checks(ssh, monkeypatch):
+    monkeypatch.setattr("minibox.server.read", lambda *args: "")
+    ping = Mock()
+    monkeypatch.setattr("minibox.maintenance.ping", ping)
+    docker.run.side_effect = None
+    docker.run.return_value = ""
+    for flags in (
+        ["--heartbeat"],
+        ["--manual"],
+        ["hello", "--pass", "headless"],
+        ["--security", "--strict"],
+        ["hello", "--strict"],
+    ):
+        assert "error" in cli("check", *flags, fail=True)
+    assert "firewall" in cli("check", "--security", "--server", "home")
+    args = ("check", "--strict", "--server", "home", "--min-free-gib", "0")
+    result = cli(*args, "--heartbeat", "--require", "missing", fail=True)
+    assert result["issues"] and not result["heartbeat_sent"]
+    assert not cli(*args)["heartbeat_sent"]
+    ping.assert_not_called()
+    assert cli(*args, "--heartbeat")["heartbeat_sent"]
+    ping.assert_called_once()

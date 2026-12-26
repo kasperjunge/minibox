@@ -3,15 +3,19 @@
 import json
 import shutil
 import sys
+import time
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Annotated, Literal
 
 import typer
+from rich.live import Live
+from rich.text import Text
 
 from .. import (
     acceptance,
     docker,
+    lima,
     maintenance,
     reboot,
     recovery,
@@ -89,6 +93,10 @@ def checkup(personal: Personal = False, target: Target = None, json_output: Json
 
     with errors(json_output):
         if target is None:
+            from .. import checklist
+
+            if not personal and not lima.active.get():
+                personal = checklist.preferences(checklist.saved_state()).profile == "personal"
             report = health.collect(personal)
         else:
             report = remote.call(target, "checkup", *(["--personal"] if personal else []))
@@ -116,6 +124,8 @@ def server_summary(report: dict) -> str:
         lines.append(
             f"{row['name']}  {row['status']}  {row['access']}  {used}{row['budget_mb']} MiB limit"
         )
+        if row.get("url"):
+            lines.append(f"  {row['url']}")
     if not report["apps"]:
         lines.append("No managed deployments.")
     if "checks" in report:
@@ -133,19 +143,47 @@ def server_summary(report: dict) -> str:
     return "\n".join(lines)
 
 
-@server_app.command("status")
-def server_status(target: Target = None, json_output: Json = False):
-    """Show host resources and managed container states."""
+def status_snapshot(target: str | None) -> dict:
+    if target is not None:
+        report = remote.call(target, "server", "status")
+        # Older hosts return resource summaries without URLs.
+        if any("url" not in app for app in report["apps"]):
+            urls = {row["name"]: row["url"] for row in remote.call(target, "list")}
+            for app in report["apps"]:
+                app["url"] = urls.get(app["name"])
+        return dict(report, server=target)
+    return server.observe_host(stats=True).overview(include_urls=True)
+
+
+@server_app.command("status", hidden=True)
+def server_status(
+    target: Target = None,
+    watch: Annotated[
+        bool, typer.Option("--watch", help="Refresh in a terminal until Ctrl+C.")
+    ] = False,
+    stats: Annotated[bool, typer.Option("--stats", hidden=True)] = False,
+    json_output: Json = False,
+):
+    """Show host resources, managed apps and URLs. JSON and pipes return one sample."""
     with errors(json_output):
-        report = (
-            remote.call(target, "server", "status")
-            if target is not None
-            else server.overview(stats=True)
-        )
-        emit(report, json_output, server_summary(report))
+        prefix = f"Server {target} (loopback URLs open there)\n" if target else ""
+        report = status_snapshot(target)
+        if not watch or json_output or not out.is_terminal or out.is_dumb_terminal:
+            emit(report, json_output, prefix + server_summary(report))
+            return
+        try:
+            with Live(console=out, auto_refresh=False, screen=True) as live:
+                while True:
+                    live.update(
+                        Text(prefix + server_summary(report) + "\nCtrl+C to exit"), refresh=True
+                    )
+                    time.sleep(3)
+                    report = status_snapshot(target)
+        except KeyboardInterrupt:
+            return
 
 
-@server_app.command("doctor")
+@server_app.command("doctor", hidden=True)
 def server_doctor(personal: Personal = False, target: Target = None, json_output: Json = False):
     """Inspect host readiness without changing settings."""
     with errors(json_output):
@@ -202,7 +240,7 @@ def show_setup(report: dict):
         out.print("No automatic changes proposed.")
 
 
-@server_app.command("setup")
+@server_app.command("setup", hidden=True)
 def server_setup(
     ctx: typer.Context,
     personal: Personal = False,
@@ -272,16 +310,16 @@ def server_setup(
 
 @server_app.command("add")
 def server_add(name: str, alias: str, json_output: Json = False):
-    """Save an existing SSH alias locally. Check connectivity with server status."""
+    """Save an existing SSH alias locally. Check connectivity with status."""
     with errors(json_output):
         emit(
             remote.add(name, alias),
             json_output,
-            f"Saved {name}. Run minibox server status --server {name}.",
+            f"Saved {name}. Run minibox status --server {name}.",
         )
 
 
-@server_app.command("test")
+@server_app.command("test", hidden=True)
 def server_test(
     name: str,
     target: Target = None,
@@ -327,7 +365,7 @@ def server_test(
         emit(report, json_output, "\n".join(lines))
 
 
-@server_app.command("monitor")
+@server_app.command("monitor", hidden=True)
 def server_monitor(
     min_free: Annotated[int, typer.Option("--min-free-gib", min=0)] = 5,
     no_public: Annotated[
@@ -340,11 +378,24 @@ def server_monitor(
     heartbeat: Annotated[
         bool, typer.Option("--heartbeat", help="Ping MINIBOX_HEARTBEAT_URL on success.")
     ] = False,
+    target: Target = None,
     json_output: Json = False,
 ):
     """Run once. Exit nonzero on any issue."""
     with errors(json_output):
-        report = maintenance.monitor(min_free, no_public, heartbeat, required or [])
+        if target is not None:
+            flags = [
+                f"--min-free-gib={min_free}",
+                *(f"--require={name}" for name in required or []),
+            ]
+            if no_public:
+                flags.append("--no-public")
+            if heartbeat:
+                flags.append("--heartbeat")
+            report = remote.call(target, "server", "monitor", *flags)
+            report["server"] = target
+        else:
+            report = maintenance.monitor(min_free, no_public, heartbeat, required or [])
         lines = [f"Disk free {report['free_gib']} GiB"]
         lines.extend(f"{r['name']}  {r['access']}  {r['status']}" for r in report["apps"])
         lines.extend(report["issues"] or ["Checks passed"])
@@ -355,11 +406,15 @@ def server_monitor(
         raise typer.Exit(1)
 
 
-@server_app.command("audit")
-def server_audit(json_output: Json = False):
+@server_app.command("audit", hidden=True)
+def server_audit(json_output: Json = False, target: Target = None):
     """Review host access and credential permissions without changing them."""
     with errors(json_output):
-        report = maintenance.audit()
+        if target is not None:
+            report = remote.call(target, "server", "audit")
+            report["server"] = target
+        else:
+            report = maintenance.audit()
         lines = [
             f"Firewall {report['firewall']} · Remote Login {report['remote_login']}",
             f"{report['permission_warnings']} permission warnings across {report['paths_checked']} paths",
@@ -445,7 +500,7 @@ def server_recovery(
         if "lima_boot" not in report and report["docker_at_login"] is not True:
             lines.append("Check Docker Desktop > General > Start Docker Desktop when you sign in.")
         if report["power_restart"] != 1:
-            lines.append("Preview power recovery with minibox server setup --dry-run.")
+            lines.append("Preview power recovery with minibox setup power --dry-run.")
         lines.extend(f"{row['name']}  {row['status']}" for row in report["apps"])
         lines.extend(report["issues"])
         emit(report, json_output, "\n".join(lines))
@@ -457,12 +512,20 @@ def register(app: typer.Typer) -> None:
     app.command(hidden=True)(ssh)
     app.command(hidden=True)(doctor)
     app.command(hidden=True)(checkup)
+    from .checks import check
+
+    app.command(
+        "status",
+        rich_help_panel=HOST,
+        short_help="See host resources, apps and URLs. Use --watch for live updates.",
+        epilog="Use minibox top for the compact local dashboard.",
+    )(server_status)
     app.command(
         "check",
         rich_help_panel=HOST,
-        short_help="Check app health and Mac settings.",
-        epilog="Use minibox doctor for Docker tools, minibox verify NAME for Cloudflare or minibox server test NAME for manual checks.",
-    )(checkup)
+        short_help="Check this Mac or a named app.",
+        epilog="Use minibox doctor for Docker tools. Run check NAME --manual for acceptance tests.",
+    )(check)
     app.command("connect", rich_help_panel=HOST, short_help="Open an SSH shell on a saved Mac.")(
         ssh
     )

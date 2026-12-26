@@ -84,7 +84,7 @@ resolver, then requests `/` over HTTPS without following redirects. A public
 site is live from this computer when both lookups succeed and HTTPS returns
 2xx. Protected sites always need a manual login check.
 
-Run `minibox verify NAME --json` to repeat these checks without deploying.
+Run `minibox check NAME --json` to repeat these checks without deploying.
 For SSH, add `--server ALIAS` to check from the client. A successful command
 can report `status: running` while `verification.live` is false. If only local
 DNS fails, wait for cached answers to expire and retry.

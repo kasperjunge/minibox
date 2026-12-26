@@ -5,13 +5,13 @@ Run these commands on the hosting Mac unless working with a source backup.
 ## Monitoring
 
 ```sh
-minibox server monitor --require hello --min-free-gib 5 --no-public --json
-minibox server audit
+minibox check --strict --require hello --min-free-gib 5 --no-public --json
+minibox check --security
 ```
 
 Monitor exits nonzero on issues. Repeat `--require` for each expected deployment.
 It checks managed containers, loopback HTTP or tunnel readiness, and free space
-on the home volume. Exposure reflects declared access. Use `server test` for
+on the home volume. Exposure reflects declared access. Use `check NAME --manual` for
 live checks from outside the Mac.
 
 ## Scheduled checks
@@ -32,7 +32,7 @@ For alerts, configure a service to notify you after missed pings. Put its
 private HTTPS URL in `~/.minibox/heartbeat-url` owned by your login user
 with permissions 600. Include `--heartbeat` when previewing and installing.
 Successful checks send a GET without a payload. Removal leaves the URL file
-intact. For a one-off `server monitor --heartbeat`, use the environment
+intact. For a one-off `check --strict --heartbeat`, use the environment
 variable `MINIBOX_HEARTBEAT_URL` instead.
 
 ## Access review
@@ -76,7 +76,7 @@ Run `minibox server recovery` to inspect startup dependencies. Add
 
 Check exits nonzero until the boot session changes and the original deployment
 versions pass monitor checks. It cannot prove that nobody signed in or that
-external routes work. Verify shared URLs separately with `minibox server test NAME`.
+external routes work. Verify shared URLs separately with `minibox check NAME --manual`.
 
 [Apple supports manual FileVault unlock over SSH](https://support.apple.com/guide/security/sec8447f5049/web)
 after restart on Apple silicon with macOS 26 or later, Remote Login and network

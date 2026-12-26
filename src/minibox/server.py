@@ -93,6 +93,7 @@ def observe_docker(*, stats: bool = False, probe: bool = False) -> health.Docker
                 budget_mb=row["budget_mb"],
                 used_mb=row.get("used_mb"),
                 project=row.get("project"),
+                url=row.get("url"),
             )
         )
     return health.DockerState(capacity, tuple(apps), error)

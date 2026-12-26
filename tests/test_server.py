@@ -297,3 +297,27 @@ def test_scoped_setup_rejects_unknown_or_incompatible_profiles(monkeypatch):
     for flags in ([], ["--personal"], ["--dedicated", "--before-login"], ["--dedicated"]):
         assert "error" in cli("setup", *flags, "--only", "sleep", "--apply", fail=True)
     server.subprocess.run.assert_not_called()
+
+
+def test_setup_power_preview_scope_and_undo(monkeypatch):
+    def power(*args, fail=False):
+        result = runner.invoke(app, ["setup", "power", *args, "--json"], catch_exceptions=False)
+        assert result.exit_code == int(fail), result.output
+        return json.loads(result.stdout)
+
+    preview = power("--only", "sleep")
+    assert list(preview["changes"]) == ["sleep"]
+    assert preview["changes"]["sleep"]["undo"].endswith("-c sleep 20")
+    for args in (
+        ["--apply"],
+        ["--only", "sleep", "--server", "home", "--apply"],
+        ["--only", "sleep", "--apply", "--dry-run"],
+    ):
+        assert "error" in power(*args, fail=True)
+    server.subprocess.run.assert_not_called()
+    monkeypatch.setattr(
+        server, "power", Mock(side_effect=[{"sleep": 20}, {"sleep": 20}, {"sleep": 0}])
+    )
+    server.subprocess.run.side_effect = None
+    assert power("--only", "sleep", "--apply")["observed"] == {"sleep": 0}
+    assert server.subprocess.run.call_args.args[0][-3:] == ["-c", "sleep", "0"]

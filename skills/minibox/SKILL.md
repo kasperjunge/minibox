@@ -12,7 +12,7 @@ Keep diagnostics read-only unless the user also wants a fix.
 ## Identify the host
 
 - Without `--server`, commands act on this computer. Check the intended host
-  with `minibox server status --json` and `minibox list --stats --json`.
+  with `minibox status --json`.
   Include `--server ALIAS` consistently for a saved remote Mac.
 - For a new remote target, use the same Minibox revision on both ends and
   an existing trusted SSH alias with batch login. Register it with
@@ -24,11 +24,11 @@ Keep diagnostics read-only unless the user also wants a fix.
 
 For guided onboarding, plan imports or resuming setup, follow
 [the setup workflow](references/setup.md). Inspect the saved checklist with
-`minibox setup resume --dry-run --json` first. Work through authorized tasks,
+`minibox setup --dry-run --json` first. Work through authorized tasks,
 recheck outcomes and leave explicit handoffs for manual tests. Use
 `minibox setup guide` when the user wants to answer in their own terminal.
 
-Check `minibox setup --help` for preview support. If the installed CLI lacks
+Check `minibox setup --help` for the power action. If the installed CLI lacks
 it and this skill lives in a trusted Minibox checkout, use
 `uv run --project REPO_ROOT minibox` in place of `minibox` on that machine.
 For SSH, verify the host CLI supports the same workflow before proceeding.
@@ -84,17 +84,17 @@ reset Tailscale Serve or bypass Access to resolve a conflict.
 
 ## Verify and troubleshoot
 
-- For local and private apps, run `minibox server test NAME --json`. Check
+- For local and private apps, run `minibox check NAME --manual --json`. Check
   the actual URL from the intended client. Only record manual passes observed
   or confirmed by the user.
-- For Cloudflare, inspect `verification` or repeat `minibox verify NAME --json`
+- For Cloudflare, inspect `verification` or repeat `minibox check NAME --json`
   from the client with the same target. Separate container status, public DNS,
   local DNS and HTTPS. If only local DNS fails, allow cached failures to expire
   and recheck without overrides. Avoid redeploying for cache delays.
 - A public 2xx verifies that response from this computer. Check meaningful
   content and distinguish external access still untested. For protected apps
   verify both signed-out denial and authorized access. Report any unverified steps.
-- For failures, inspect `minibox checkup --json`, `minibox logs NAME` and
+- For failures, inspect `minibox check --json`, `minibox logs NAME` and
   `minibox logs NAME --gateway`. Redact sensitive details. Check the app listener,
   image and resource limits before changing routes.
 - To retire a requested app, use `minibox stop NAME` on the correct target

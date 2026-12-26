@@ -34,9 +34,19 @@ def guide_setup(target: str | None):
 
 
 def setup(
-    action: Annotated[
-        Literal["guide", "status", "next", "resume", "check"], typer.Argument()
-    ] = "status",
+    ctx: typer.Context,
+    action: Annotated[Literal["guide", "next", "power"] | None, typer.Argument()] = None,
+    only: Annotated[
+        Literal["sleep", "autorestart"] | None,
+        typer.Option(help="Limit power changes to one AC setting."),
+    ] = None,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Apply the previewed power changes on this Mac.")
+    ] = False,
+    before_login: Annotated[
+        bool,
+        typer.Option("--before-login", help="Include experimental Lima startup with power setup."),
+    ] = False,
     personal: Personal = False,
     dedicated: Annotated[
         bool, typer.Option("--dedicated", help="Include dedicated server power checks.")
@@ -58,6 +68,30 @@ def setup(
     from .. import checklist
 
     with errors(json_output):
+        if action == "power":
+            from .host import server_setup
+
+            if target is not None or plan is not None or export is not None or personal:
+                raise ValueError(
+                    "Run setup power on the host without --server, --personal or plan files."
+                )
+            if apply and dry_run:
+                raise ValueError("Choose either --dry-run or --apply.")
+            if before_login and (only or dedicated):
+                raise ValueError("Use --before-login on its own.")
+            if apply and not (only or dedicated or before_login):
+                raise ValueError("Choose --only SETTING, --dedicated or --before-login to apply.")
+            return server_setup(
+                ctx,
+                dedicated=not before_login,
+                only=only,
+                before_login=before_login,
+                dry_run=not apply,
+                apply=apply,
+                json_output=json_output,
+            )
+        if apply or only or before_login:
+            raise ValueError("Use setup power for power changes on the hosting Mac.")
         if dry_run and (action == "guide" or export is not None):
             raise ValueError("Use --dry-run without guide or --export.")
         if personal and dedicated:
@@ -72,7 +106,7 @@ def setup(
             if json_output:
                 raise ValueError("The guide is interactive. Use --plan with --json.")
             chosen = guide_setup(target)
-            action = "status"
+            action = None
         elif plan is not None:
             with nullcontext(sys.stdin) if str(plan) == "-" else plan.open() as stream:
                 raw = stream.read(16385)
@@ -87,7 +121,7 @@ def setup(
             if chosen:
                 flags.append("--plan=-")
                 payload = yaml.safe_dump(chosen.model_dump(), sort_keys=False).encode()
-            report = remote.call(target, "setup", action, *flags, payload=payload)
+            report = remote.call(target, "setup", *flags, payload=payload)
             report["server"] = target
         message = checklist.summary(report, action == "next")
         if target is not None:

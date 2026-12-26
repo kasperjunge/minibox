@@ -152,7 +152,7 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
                 title,
                 None if check["status"] == "unknown" else check["status"] == "ok",
                 check["message"]
-                + f" Preview with minibox server setup --dedicated --only {key} --dry-run --json.",
+                + f" Preview with minibox setup power --only {key} --dry-run --json.",
             )
     review = []
     if checks["filevault"]["value"] is not True:
@@ -160,7 +160,7 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
     if audit["firewall"] != "enabled":
         review.append("Review Firewall in System Settings > Network.")
     if audit["permission_warnings"]:
-        review.append("Check file permissions with minibox server audit.")
+        review.append("Check file permissions with minibox check --security.")
     add(
         "docker.ready",
         "Docker and Compose ready",
@@ -193,7 +193,7 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
             "Check System Settings > General > Sharing > Remote Login. Limit access to the hosting account.",
         )
         review.append(
-            "From your laptop, verify the SSH host key and run minibox server status --server ALIAS."
+            "From your laptop, verify the SSH host key and run minibox status --server ALIAS."
         )
     if plan.private:
         add(
@@ -257,13 +257,13 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
                 instruction = (
                     "Boot session saved. After the planned reboot, verify the app responds."
                     if progress.reboot_pending
-                    else f"Run minibox server test {name} --begin-reboot before a planned reboot. Check the app afterwards."
+                    else f"Run minibox check {name} --manual --begin-reboot before a planned reboot. Check the app afterwards."
                 )
             add(
                 f"{key}.{step}",
                 f"{name} · {TITLES[step]}",
                 step in progress.passed,
-                f"{instruction} After verifying, record with minibox server test {name} --pass {step}.",
+                f"{instruction} After verifying, record with minibox check {name} --manual --pass {step}.",
                 "manual",
                 (key,),
             )
