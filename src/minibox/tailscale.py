@@ -39,7 +39,7 @@ def _uses_port(config: dict, port: int) -> bool:
     )
 
 
-def _inspect(https_port: int, local_port: int, owned: bool) -> tuple[str, bool]:
+def inspect_route(https_port: int, local_port: int, owned: bool) -> tuple[str, bool]:
     try:
         status = json.loads(_run("status", "--json"))
         if status["BackendState"] != "Running":
@@ -83,15 +83,15 @@ def _inspect(https_port: int, local_port: int, owned: bool) -> tuple[str, bool]:
 
 def check(https_port: int, local_port: int, *, owned: bool) -> str:
     """Preflight before starting the app. Only an owned route can be reused."""
-    return _inspect(https_port, local_port, owned)[0]
+    return inspect_route(https_port, local_port, owned)[0]
 
 
 def enable(https_port: int, local_port: int) -> str:
     """Apply a preflighted route and verify the resulting private mapping."""
-    url, active = _inspect(https_port, local_port, True)
+    url, active = inspect_route(https_port, local_port, True)
     if not active:
         _run("serve", "--bg", f"--https={https_port}", _target(local_port))
-        url, active = _inspect(https_port, local_port, True)
+        url, active = inspect_route(https_port, local_port, True)
         if not active:
             raise RuntimeError("Tailscale did not install the requested route.")
     return url
@@ -99,7 +99,7 @@ def enable(https_port: int, local_port: int) -> str:
 
 def disable(https_port: int, local_port: int) -> None:
     """Only remove the exact app mapping, leaving all other ports untouched."""
-    if _inspect(https_port, local_port, True)[1]:
+    if inspect_route(https_port, local_port, True)[1]:
         _run("serve", "--bg", f"--https={https_port}", _target(local_port), "off")
-        if _inspect(https_port, local_port, True)[1]:
+        if inspect_route(https_port, local_port, True)[1]:
             raise RuntimeError("Tailscale did not remove the requested route.")

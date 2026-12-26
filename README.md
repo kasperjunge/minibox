@@ -138,6 +138,31 @@ Use `minibox ui --no-open` to print it, or `minibox ui --json` for one sample
 without starting a server. Press Ctrl+C in Terminal to stop the dashboard.
 See the [dashboard plan](docs/dashboard-plan.md) for future iterations.
 
+### Keep the dashboard running
+
+On the hosting Mac, use a stable Minibox installation. A user LaunchAgent
+starts the read-only dashboard at sign-in and restarts it after a crash.
+Log summaries stay disabled.
+
+```sh
+minibox ui install --dry-run --json
+minibox ui install --apply
+minibox ui status
+minibox ui url
+```
+
+For private tailnet access, add `--share` to **both** install commands
+after reviewing your tailnet grants. Tailscale Serve uses HTTPS port 8451
+unless you specify `--https-port`. Keep the full URL secret. Anyone who
+can reach the listener and has the link can view the dashboard. Test from
+an allowed device before relying on it.
+
+Repeat the same install command to repair a missing job or route. Serve
+can outlive a login session, so remove the service before retiring the
+Mac or reusing its port. Preview with `minibox ui remove`, then run
+`minibox ui remove --apply`. Removal checks the exact Serve mapping first.
+Reinstall to change access or rotate the URL.
+
 ### Terminal dashboard
 
 Run `minibox` for a snapshot or `minibox status --watch` to watch live. Mochi naps

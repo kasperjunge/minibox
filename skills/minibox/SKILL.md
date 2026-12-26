@@ -57,6 +57,12 @@ client. Keep the temporary URL private. Verify with `--json` for a single
 sample. A server loopback address belongs to the host. For native local
 apps use a separate SSH tunnel, and for Compose follow its existing route.
 
+For persistent hosting, preview `minibox ui install --dry-run --json` on
+the host. Only add `--share` for explicitly authorized tailnet access.
+Use the same options with `--apply` after approval. Check `minibox ui status`.
+Treat `minibox ui url` output as a secret. Verify shared access separately.
+Preview removal with `minibox ui remove` before applying.
+
 For a requested first demo, use `minibox init --template focus` in a fresh
 directory named `focus` after checking the name is unused. Follow the preview
 and deployment steps below. Verify with `minibox check focus` and offer

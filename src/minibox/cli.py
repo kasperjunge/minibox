@@ -3,13 +3,13 @@
 import json
 import re
 import sys
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 from typer.core import TyperGroup
 
 from .commands import apps, backups, headless, host, setup
-from .commands.common import HOST, Json, Target, errors, out
+from .commands.common import HOST, Apply, DryRun, Json, Target, errors, out, validate_mode
 
 
 class MiniboxGroup(TyperGroup):
@@ -106,6 +106,17 @@ apps.register(app)
 
 @app.command("ui", rich_help_panel=HOST)
 def web_dashboard(
+    action: Annotated[
+        Literal["install", "status", "url", "remove"] | None, typer.Argument()
+    ] = None,
+    share: Annotated[
+        bool, typer.Option("--share", help="Allow private Tailscale Serve on install.")
+    ] = False,
+    https_port: Annotated[
+        int | None, typer.Option(min=1, max=65535, help="Tailnet HTTPS port (default 8451).")
+    ] = None,
+    dry_run: DryRun = False,
+    apply: Apply = False,
     target: Target = None,
     summary_for: Annotated[str | None, typer.Option(hidden=True)] = None,
     gateway: Annotated[bool, typer.Option("--gateway", hidden=True)] = False,
@@ -117,12 +128,33 @@ def web_dashboard(
     ] = False,
     json_output: Json = False,
 ):
-    """Open a local dashboard for this Mac or a saved SSH server. JSON returns one snapshot."""
+    """Open a dashboard or manage a sign-in service. Install and remove preview unless --apply."""
     from . import ui
     from .config import NAME
     from .targets import Destination
 
     with errors(json_output):
+        if action:
+            from . import hosting
+
+            validate_mode(dry_run, apply)
+            if target is not None or logs or no_open or summary_for is not None or gateway:
+                raise ValueError(
+                    "Manage the service on the hosting Mac without interactive options."
+                )
+            if (share and action != "install") or (https_port and not share):
+                raise ValueError("Use --https-port with ui install --share.")
+            if action in ("status", "url") and (apply or dry_run):
+                raise ValueError("Status and URL are read-only.")
+            result = hosting.manage(action, apply, (https_port or 8451) if share else None)
+            typer.echo(
+                json.dumps(result)
+                if json_output
+                else result.get("url") or result["status"] + " · " + result["access"]
+            )
+            return
+        if apply or dry_run or share or https_port:
+            raise ValueError("Choose ui install or ui remove.")
         if summary_for is not None or gateway:
             if target is not None or not json_output or not re.fullmatch(NAME, summary_for or ""):
                 raise ValueError("Invalid log summary request.")

@@ -19,7 +19,7 @@ A public status page would be a separate product decision.
   over trusted SSH. Distinguish client and server loopback addresses.
 - [x] **4. Setup assistant.** Follow the existing checklist as the user or
   agent works. Show prerequisites, manual handoffs and verified progress.
-- [ ] **5. Persistent hosting.** Optional background service with private
+- [x] **5. Persistent hosting.** Optional background service with private
   Tailscale access, explicit authorization, uninstall and recovery tests.
 - [ ] **6. Activity.** Record deployments, incidents, recovery and agent actions
   locally with bounded retention. Distinguish observed events from inference.
@@ -71,3 +71,11 @@ wheel showed three live apps and ten setup checks in headless Chrome at
 desktop and phone widths. Simulated completion and unavailable evidence
 kept the panel open across refreshes. Remote setup remains untested on
 a second Mac.
+
+## Iteration 5 verification
+
+Offline tests cover explicit sharing, private links, route conflicts,
+partial installation, repair and removal. A temporary wheel ran under a
+separate macOS LaunchAgent with an isolated home directory. The loopback
+page kept its URL after a forced restart. Removal unloaded the test job.
+Live tailnet access and an actual logout and sign-in remain untested.

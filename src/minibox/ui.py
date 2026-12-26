@@ -114,10 +114,16 @@ def validate_summary(report: dict) -> dict:
 
 
 def create_server(
-    *, logs: bool = False, destination: Destination | None = None
+    *,
+    logs: bool = False,
+    destination: Destination | None = None,
+    port: int = 0,
+    token: str | None = None,
+    external: str | None = None,
+    instance: str | None = None,
 ) -> ThreadingHTTPServer:
     destination = destination or Destination(None)
-    prefix = f"/{secrets.token_urlsafe(24)}/"
+    prefix = f"/{token or secrets.token_urlsafe(24)}/"
     lock = threading.Lock()
     cached = None
     expires = 0
@@ -129,11 +135,18 @@ def create_server(
 
         def do_GET(self):
             nonlocal cached, expires
+            host = self.headers.get("Host")
+            if instance and self.path == "/ready" and host == authority:
+                self.send_response(204)
+                self.send_header("X-Minibox-Instance", instance)
+                self.end_headers()
+                return
+            expected = origins.get(host)
             if (
-                self.headers.get("Host") != authority
+                not expected
                 or not self.path.startswith(prefix)
                 or self.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin")
-                or self.headers.get("Origin", origin) != origin
+                or self.headers.get("Origin", expected) != expected
             ):
                 self.send_error(404)
                 return
@@ -184,6 +197,8 @@ def create_server(
             elif route in ASSETS:
                 mime = ASSETS[route]
                 data = files("minibox").joinpath("web", route or "index.html").read_bytes()
+                if not route and instance:
+                    data = data.replace(b"Ctrl+C in Terminal to stop", b"Background service")
                 if not route and destination.name:
                     data = data.replace(
                         b'data-server=""', f'data-server="{html.escape(destination.name)}"'.encode()
@@ -204,9 +219,12 @@ def create_server(
             self.end_headers()
             self.wfile.write(data)
 
-    http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     authority = f"127.0.0.1:{http.server_port}"
     origin = "http://" + authority
+    origins = {authority: origin}
+    if external:
+        origins[external.removeprefix("https://")] = external
     http.url = origin + prefix
     return http
 
