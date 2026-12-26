@@ -240,3 +240,110 @@ def test_remote_host_reports(ssh, monkeypatch):
     docker.run.return_value = ""
     assert cli("server", "status", "--server", "home")["apps"] == []
     assert cli("server", "doctor", "--server", "home", "--personal")["profile"] == "personal"
+
+
+def test_source_recovery(tmp_path):
+    cli("init", "hello")
+    page = Path("public/index.html")
+    page.write_text("before")
+    assert cli("backup", "save")["name"] == "hello"
+    assert not (tmp_path / "save").stat().st_mode & 0o077
+    cli("backup", "save", fail=True)
+    cli("backup", "public/save", fail=True)
+    cli("restore", "save", "copy")
+    assert Path("copy/public/index.html").read_text() == "before"
+    cli("restore", "save", "copy", fail=True)
+    page.write_text("after")
+    old = cli("deploy")
+    args = ("rollback", "hello", "save")
+    assert cli(*args)["status"] == "planned"
+    assert runtime.state("hello")["project"] == old["project"]
+    docker.probe.side_effect = RuntimeError("unready")
+    cli(*args, "--apply", fail=True)
+    assert runtime.state("hello")["project"] == old["project"]
+    docker.probe.side_effect = None
+    row = cli(*args, "--apply")
+    assert (runtime.project_dir(row) / "public/index.html").read_text() == "before"
+    assert page.read_text() == "after"
+    assert cli("deploy")["status"] == "running"
+
+
+def test_recovery_access():
+    cli("init", "hello")
+    cli("backup", "local")
+    manifest.write_text("name: hello\naccess: private\nhttps_port: 9443\n")
+    cli("backup", "private")
+    cli("deploy", "--share")
+    assert "access changed" in cli("rollback", "hello", "local", "--apply", fail=True)["error"]
+    assert "--share" in cli("rollback", "hello", "private", "--apply", fail=True)["error"]
+    assert "different app" in cli("rollback", "other", "private", fail=True)["error"]
+    assert cli("rollback", "hello", "private", "--share", "--apply")["access"] == "private"
+
+
+def test_cleanup_staged_only():
+    cli("init", "hello")
+    row = cli("deploy")
+    args = ("server", "cleanup", "hello")
+    assert cli(*args)["status"] == "nothing pending"
+    pending = runtime.directory("hello") / "pending.json"
+    runtime.write(pending, row)
+    docker.compose.reset_mock()
+    assert "active" in cli(*args, "--apply", fail=True)["error"]
+    staged = dict(row, project="hd-hello-00000000")
+    runtime.project_dir(staged).mkdir()
+    runtime.write(pending, staged)
+    assert cli(*args)["status"] == "planned"
+    docker.compose.assert_not_called()
+    assert cli(*args, "--apply")["status"] == "removed"
+    assert not pending.exists()
+    assert runtime.project_dir(row).exists()
+    tailscale.disable.assert_not_called()
+
+
+def test_monitor(monkeypatch):
+    from homedeploy import maintenance
+
+    row = {
+        "name": "demo",
+        "access": "local",
+        "status": "running",
+        "engine": "test",
+        "domain": None,
+        "local_port": 8080,
+        "project": "hd-demo-12345678",
+    }
+    monkeypatch.setattr(runtime, "listing", lambda: [row])
+    monkeypatch.setattr(maintenance, "ping", Mock())
+    args = ("server", "monitor", "--heartbeat", "--min-free-gib", "0")
+    assert cli(*args, "--require", "demo")["heartbeat_sent"]
+    assert cli(*args, "--require", "other", fail=True)["issues"] == ["other missing"]
+    docker.wait_local.side_effect = RuntimeError("offline")
+    assert cli(*args, fail=True)["issues"] == ["demo degraded"]
+    row.update(access="public", domain=True)
+    docker.compose.return_value = "healthy"
+    assert cli(*args, "--no-public", fail=True)["issues"] == ["demo is public"]
+    docker.compose.return_value = "unhealthy"
+    assert cli(*args, fail=True)["issues"] == ["demo degraded"]
+    maintenance.ping.assert_called_once()
+
+
+def test_heartbeat_private(monkeypatch):
+    from homedeploy import maintenance
+
+    monkeypatch.setenv("HOMEDEPLOY_HEARTBEAT_URL", "https://example.invalid/check")
+    connection = Mock()
+    monkeypatch.setattr(maintenance, "HTTPSConnection", Mock(return_value=connection))
+    connection.getresponse.return_value.status = 302
+    with pytest.raises(RuntimeError, match="Heartbeat failed") as err:
+        maintenance.ping()
+    assert "example.invalid" not in str(err.value)
+    connection.request.assert_called_once_with("GET", "/check")
+    connection.close.assert_called_once()
+
+
+def test_monitor_disk_and_docker_failure(monkeypatch):
+    from homedeploy import maintenance
+
+    monkeypatch.setattr(maintenance.shutil, "disk_usage", lambda path: Mock(free=1))
+    monkeypatch.setattr(docker, "capacity", Mock(side_effect=RuntimeError("offline")))
+    assert cli("server", "monitor", fail=True)["issues"] == ["Low disk space", "offline"]

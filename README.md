@@ -51,6 +51,12 @@ the Mac and shared routes from another device after restart.
 [Set up SSH and run remote deployments](docs/remote.md) with an explicit
 `--server` target. Use `homedeploy server test NAME` to track recovery checks.
 
+## Maintain and recover
+
+Run `homedeploy server monitor` for one health check and `homedeploy server audit`
+for a read-only access review. See [maintenance](docs/maintenance.md) for
+heartbeat alerts, source backups, rollback and staging cleanup.
+
 ## Share an app
 
 Set `access` in `homedeploy.yaml`. Stop an existing deployment before changing its audience.

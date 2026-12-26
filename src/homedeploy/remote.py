@@ -102,7 +102,7 @@ def bundle(manifest: Path) -> bytes:
     return data
 
 
-def receive(payload: bytes, **options) -> dict:
+def unpack(payload: bytes, folder: Path) -> Path:
     if len(payload) > 2 * LIMIT:
         raise ValueError("Remote bundle too large.")
     request = json.loads(payload)
@@ -112,24 +112,31 @@ def receive(payload: bytes, **options) -> dict:
     files = request["files"]
     if not isinstance(files, dict) or len(files) > MAX_FILES or (app.image and files):
         raise ValueError("Invalid remote files.")
+    manifest = folder / "homedeploy.yaml"
+    manifest.write_text(app.model_dump_json())
+    remaining = LIMIT
+    for name, encoded in files.items():
+        path = Path(name)
+        if path.is_absolute() or not path.parts or any(p.startswith(".") for p in path.parts):
+            raise ValueError("Invalid remote file path.")
+        if not isinstance(encoded, str) or len(encoded) > 2 * LIMIT:
+            raise ValueError("Invalid remote file content.")
+        raw = base64.b64decode(encoded, validate=True)
+        remaining -= len(raw)
+        if remaining < 0:
+            raise ValueError("Remote site too large.")
+        dest = manifest.parent / "public" / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as stream:
+            stream.write(raw)
+    if not app.image:
+        mount(app, manifest, None)
+    return manifest
+
+
+def receive(payload: bytes, **options) -> dict:
     with TemporaryDirectory() as tmp, runtime.lock():
-        manifest = Path(tmp) / "homedeploy.yaml"
-        manifest.write_text(app.model_dump_json())
-        remaining = LIMIT
-        for name, encoded in files.items():
-            path = Path(name)
-            if path.is_absolute() or not path.parts or any(p.startswith(".") for p in path.parts):
-                raise ValueError("Invalid remote file path.")
-            if not isinstance(encoded, str) or len(encoded) > 2 * LIMIT:
-                raise ValueError("Invalid remote file content.")
-            raw = base64.b64decode(encoded, validate=True)
-            remaining -= len(raw)
-            if remaining < 0:
-                raise ValueError("Remote site too large.")
-            dest = manifest.parent / "public" / path
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            with dest.open("xb") as stream:
-                stream.write(raw)
+        manifest = unpack(payload, Path(tmp))
         return runtime.deploy(manifest, remote=True, **options)
 
 

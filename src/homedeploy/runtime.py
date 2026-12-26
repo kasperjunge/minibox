@@ -95,7 +95,12 @@ def free_port() -> int:
 
 
 def plan(
-    manifest: Path, data: Path | None, capacity: int, *, remote: bool = False
+    manifest: Path,
+    data: Path | None,
+    capacity: int,
+    *,
+    remote: bool = False,
+    rollback: bool = False,
 ) -> tuple[App, Path | None, dict]:
     manifest = manifest.resolve(strict=True)
     app = load(manifest)
@@ -111,6 +116,8 @@ def plan(
         "budget_mb": app.budget,
         "local_port": 0,
     }
+    if rollback:
+        row["manifest"] = state(app.name)["manifest"]
     others = 0
     existing = None
     for other in states():
@@ -151,8 +158,9 @@ def deploy(
     protect: str | None = None,
     *,
     remote: bool = False,
+    rollback: bool = False,
 ) -> dict:
-    app, source, row = plan(manifest, data, docker.capacity(), remote=remote)
+    app, source, row = plan(manifest, data, docker.capacity(), remote=remote, rollback=rollback)
     folder = directory(app.name)
     tunnel = ROOT / "tunnels" / app.domain if app.domain else None
     model = render(app, source, row["local_port"], tunnel)
@@ -160,7 +168,11 @@ def deploy(
         return {
             **row,
             "status": "planned",
-            "data": "public/" if remote and not app.image else str(source) if source else None,
+            "data": "public/"
+            if (remote or rollback) and not app.image
+            else str(source)
+            if source
+            else None,
             "image": app.image or "static",
         }
     required = {
@@ -182,7 +194,7 @@ def deploy(
     current = folder / "state.json"
     try:
         # Only local preview follows edits. Shared static sites serve the checked snapshot.
-        if not app.image and (remote or app.access != "local"):
+        if not app.image and (remote or rollback or app.access != "local"):
             shutil.copytree(source, work / "public", symlinks=True)
             snapshot = mount(app, work / "homedeploy.yaml", None)
             model = render(app, snapshot, row["local_port"], tunnel)

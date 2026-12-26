@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
 
-from . import docker, remote, runtime, server
+from . import docker, maintenance, recovery, remote, runtime, server
 from .config import App
 
 app = typer.Typer(
@@ -418,3 +418,89 @@ def server_test(
             mark = "x" if step in report["passed"] else " "
             lines.append(f"[{mark}] {step}  {instruction}")
         emit(report, json_output, "\n".join(lines))
+
+
+@server_app.command("monitor")
+def server_monitor(
+    min_free: Annotated[int, typer.Option("--min-free-gib", min=0)] = 5,
+    no_public: Annotated[
+        bool, typer.Option("--no-public", help="Flag public deployments.")
+    ] = False,
+    required: Annotated[
+        list[str] | None,
+        typer.Option("--require", help="Require a deployed app. Repeat for more apps."),
+    ] = None,
+    heartbeat: Annotated[
+        bool, typer.Option("--heartbeat", help="Ping HOMEDEPLOY_HEARTBEAT_URL on success.")
+    ] = False,
+    json_output: Json = False,
+):
+    """Run once. Exit nonzero on any issue."""
+    with errors(json_output):
+        report = maintenance.monitor(min_free, no_public, heartbeat, required or [])
+        lines = [f"Disk free {report['free_gib']} GiB"]
+        lines.extend(f"{r['name']}  {r['access']}  {r['status']}" for r in report["apps"])
+        lines.extend(report["issues"] or ["Checks passed"])
+        if report["heartbeat_sent"]:
+            lines.append("Heartbeat sent")
+        emit(report, json_output, "\n".join(lines))
+    if report["issues"]:
+        raise typer.Exit(1)
+
+
+@server_app.command("audit")
+def server_audit(json_output: Json = False):
+    """Review host access and credential permissions without changing them."""
+    with errors(json_output):
+        report = maintenance.audit()
+        lines = [
+            f"Firewall {report['firewall']} · Remote Login {report['remote_login']}",
+            f"{report['permission_warnings']} permission warnings across {report['paths_checked']} paths",
+        ]
+        emit(report, json_output, "\n".join(lines + report["manual"]))
+
+
+Apply = Annotated[bool, typer.Option("--apply", help="Execute the previewed operation.")]
+
+
+@server_app.command("cleanup")
+def server_cleanup(name: str, apply: Apply = False, json_output: Json = False):
+    """Preview removal of one interrupted staging project."""
+    with errors(json_output):
+        report = recovery.cleanup(name, apply)
+        emit(report, json_output, f"{report.get('project', name)}  {report['status']}")
+
+
+@app.command()
+def backup(output: Path, manifest: Path = MANIFEST, json_output: Json = False):
+    """Save a source manifest and static files. Excludes images and mounted data."""
+    with errors(json_output):
+        report = recovery.backup(manifest, output)
+        emit(report, json_output, f"Saved {report['name']} to {output} ({report['bytes']} bytes)")
+
+
+@app.command()
+def restore(file: Path, destination: Path, json_output: Json = False):
+    """Unpack a trusted backup into a new directory without deploying."""
+    with errors(json_output):
+        report = recovery.restore(file, destination)
+        emit(report, json_output, f"Restored {report['name']} into {destination}")
+
+
+@app.command()
+def rollback(
+    name: str,
+    file: Path,
+    apply: Apply = False,
+    data: Path | None = None,
+    share: Annotated[bool, typer.Option("--share")] = False,
+    publish: str | None = None,
+    protect: str | None = None,
+    json_output: Json = False,
+):
+    """Preview replacing an active app from a trusted source backup."""
+    with errors(json_output):
+        row = recovery.rollback(
+            name, file, apply, data=data, share=share, publish=publish, protect=protect
+        )
+        emit(row, json_output, f"{name}  {row['status']}  {row['access']}  {row['url']}")

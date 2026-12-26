@@ -108,3 +108,15 @@ def test_startup_and_status(tmp_path, monkeypatch):
     ]
     assert cli("status")["apps"][0]["used_mb"] == 42
     runtime.listing.assert_called_with(True)
+
+
+def test_audit(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        server, "read", Mock(side_effect=["Firewall is enabled.", "Remote Login: Off"])
+    )
+    tmp_path.chmod(0o755)
+    result = cli("audit")
+    assert result["firewall"] == "enabled"
+    assert result["remote_login"] == "disabled"
+    assert result["permission_warnings"] == 1
+    assert tmp_path.stat().st_mode & 0o777 == 0o755

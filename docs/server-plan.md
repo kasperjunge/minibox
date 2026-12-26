@@ -25,7 +25,9 @@ after a restart. Track implementation here. Live validation is a separate milest
 
 ## 3. Maintain and recover
 
-- [ ] Monitor health, disk space and exposure. Add external heartbeat alerts.
-- [ ] Review firewall, SSH, credentials, update timing and dedicated accounts.
-- [ ] Support rollback, backup, restore and cleanup of managed resources.
-- [ ] Investigate unattended startup while preserving disk encryption.
+- [x] Monitor container health, disk and declared access. Send opt-in success heartbeats.
+- [x] Review firewall, SSH, credentials, update timing and dedicated accounts.
+- [x] Support source backup, restore, rollback and cleanup of interrupted staging projects.
+- [x] Document [startup dependencies and recovery limits](maintenance.md).
+- [ ] Verify missed-heartbeat alerts and rollback on a disposable deployment.
+- [ ] Evaluate a boot-time container runtime on an encrypted test Mac.
