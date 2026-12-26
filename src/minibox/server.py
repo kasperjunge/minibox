@@ -135,19 +135,19 @@ def diagnose(personal: bool = False, *, probe: bool = False) -> dict:
     return health.diagnose(observe_host(probe=probe), observe_startup(), personal)
 
 
-def apply(changes: dict, machine: bool) -> dict:
+def apply(changes: dict) -> dict:
     """Only apply the reviewed AC settings. Report partial changes even on failure."""
     before = power()
     if any(before.get(key) != change["before"] for key, change in changes.items()):
         raise RuntimeError("Power settings changed. Preview setup again.")
-    args = ["/usr/bin/sudo", *(["-n"] if machine else []), PMSET, "-c"]
+    args = ["/usr/bin/sudo", "-n", PMSET, "-c"]
     for key in changes:
         args.extend([key, str(POWER[key][0])])
     try:
         subprocess.run(args, check=True, timeout=90, capture_output=True)
         error = None
     except (OSError, subprocess.SubprocessError):
-        error = "Could not apply power settings. Check administrator authorization."
+        error = "Could not apply power settings. Check administrator authorization with sudo -v."
     after = power()
     verified = {key: after.get(key) for key in changes}
     if not error and any(verified[key] != change["after"] for key, change in changes.items()):
@@ -174,7 +174,7 @@ def setup_plan(personal: bool, only: str | None = None) -> dict:
     return report
 
 
-def apply_setup(report: dict, machine: bool):
+def apply_setup(report: dict):
     """Retain completed steps so a partial failure can be retried."""
     try:
         if plan := report.get("before_login"):
@@ -182,7 +182,7 @@ def apply_setup(report: dict, machine: bool):
                 lima.setup(step, True)
                 plan["completed"].append(step)
         if report["changes"]:
-            report.update(apply(report["changes"], machine))
+            report.update(apply(report["changes"]))
         report["status"] = "failed" if report.get("error") else "verified"
     except (RuntimeError, ValueError, OSError) as exc:
         report.update(status="failed", error=str(exc))

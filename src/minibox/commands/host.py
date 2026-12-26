@@ -25,6 +25,7 @@ from .common import (
     ADVANCED,
     HOST,
     Apply,
+    DryRun,
     Json,
     Personal,
     Target,
@@ -32,7 +33,9 @@ from .common import (
     err,
     errors,
     out,
+    require_preview,
     select_lima,
+    validate_mode,
 )
 
 
@@ -42,12 +45,13 @@ def ssh(
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview without connecting.")] = False,
     json_output: Json = False,
 ):
-    """Open an SSH shell on a saved Mac. Omit NAME for a single server. JSON only previews."""
+    """Open an SSH shell on a saved Mac. Omit NAME for a single server. Use --dry-run with --json."""
     with errors(json_output):
         if name is not None and target is not None:
             raise ValueError("Use either NAME or --server, not both.")
         server_name, alias = remote.shell_target(name if name is not None else target)
-        if dry_run or json_output:
+        require_preview(dry_run, json_output)
+        if dry_run:
             emit(
                 {"status": "planned", "server": server_name, "alias": alias},
                 json_output,
@@ -169,17 +173,6 @@ def server_doctor(personal: Personal = False, target: Target = None, json_output
         emit(report, json_output, server_summary(report))
 
 
-def choose_setup() -> tuple[bool, bool]:
-    out.print("How will you use this Mac?")
-    out.print("  1  Personal computer — keep current power settings")
-    out.print("  2  Dedicated server — stay awake, use Docker Desktop after sign-in")
-    out.print("  3  Dedicated server before sign-in — experimental, local apps only")
-    while True:
-        choice = typer.prompt("Choose 1, 2 or 3", default="1")
-        if choice in ("1", "2", "3"):
-            return choice == "1", choice == "3"
-
-
 def show_setup(report: dict):
     plan = report.get("before_login")
     changes = report["changes"]
@@ -237,16 +230,13 @@ def server_setup(
     ] = False,
     json_output: Json = False,
 ):
-    """Choose how this Mac hosts apps. JSON previews unless --apply is given."""
+    """Preview host settings. Use --apply to make changes."""
     with errors(json_output):
-        if dry_run and apply:
-            raise ValueError("Choose either --dry-run or --apply.")
+        validate_mode(dry_run, apply)
         if only and (not dedicated or before_login):
             raise ValueError("Use --only with --dedicated and without --before-login.")
         if personal and (dedicated or before_login):
             raise ValueError("Choose a personal or dedicated setup.")
-        if not any((personal, dedicated, before_login, dry_run, apply, json_output)):
-            personal, before_login = choose_setup()
         if before_login:
             select_lima(ctx)
         report = server.setup_plan(personal, only)
@@ -256,18 +246,10 @@ def server_setup(
         if report["status"] == "blocked":
             if apply:
                 report["error"] = "Resolve setup blockers before applying changes."
-        elif report["status"] == "planned" and not dry_run:
-            if not apply and not json_output:
-                apply = typer.confirm(
-                    "Apply this setup plan?" if plan else "Apply these power settings?",
-                    default=False,
-                )
-                if not apply:
-                    report["status"] = "declined"
-            if apply:
-                server.apply_setup(report, json_output)
-                if not json_output and "observed" in report:
-                    out.print(f"Observed AC settings: {report['observed']}")
+        elif report["status"] == "planned" and apply:
+            server.apply_setup(report)
+            if not json_output and "observed" in report:
+                out.print(f"Observed AC settings: {report['observed']}")
         if json_output:
             typer.echo(json.dumps(report))
         elif report.get("error"):
@@ -371,9 +353,12 @@ def server_audit(json_output: Json = False, target: Target = None):
 
 
 @server_app.command("cleanup")
-def server_cleanup(name: str, apply: Apply = False, json_output: Json = False):
+def server_cleanup(
+    name: str, dry_run: DryRun = False, apply: Apply = False, json_output: Json = False
+):
     """Preview removal of one interrupted staging project."""
     with errors(json_output):
+        validate_mode(dry_run, apply)
         report = recovery.cleanup(name, apply)
         emit(report, json_output, f"{report.get('project', name)}  {report['status']}")
 
@@ -386,11 +371,15 @@ def server_schedule(
     min_free: Annotated[int, typer.Option("--min-free-gib", min=0)] = 5,
     no_public: Annotated[bool, typer.Option("--no-public")] = False,
     heartbeat: Annotated[bool, typer.Option("--heartbeat")] = False,
+    dry_run: DryRun = False,
     apply: Apply = False,
     json_output: Json = False,
 ):
     """Preview or manage a login-session monitor. Use --apply to install or remove."""
     with errors(json_output):
+        validate_mode(dry_run, apply)
+        if action == "status" and (apply or dry_run):
+            raise ValueError("Use --apply or --dry-run with install or remove.")
         with runtime.lock() if apply else nullcontext():
             report = schedule.manage(
                 action, apply, minutes, required or [], min_free, no_public, heartbeat
@@ -414,11 +403,15 @@ def server_schedule(
 def server_recovery(
     action: str = typer.Argument("status", help="status, begin, check or start-docker"),
     target: Target = None,
+    dry_run: DryRun = False,
     apply: Apply = False,
     json_output: Json = False,
 ):
     """Inspect startup dependencies and verify managed deployments across a reboot."""
     with errors(json_output):
+        validate_mode(dry_run, apply)
+        if dry_run and action != "start-docker":
+            raise ValueError("--dry-run only applies to start-docker.")
         report = Destination(target).recovery(action, apply)
 
         def setting(value):

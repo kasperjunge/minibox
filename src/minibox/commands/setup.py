@@ -9,7 +9,7 @@ import typer
 import yaml
 
 from ..targets import Destination
-from .common import START, Json, Personal, Target, emit, errors, out
+from .common import START, Json, Personal, Target, emit, errors, out, validate_mode
 
 
 def guide_setup(target: str | None):
@@ -75,8 +75,7 @@ def setup(
                 raise ValueError(
                     "Run setup power on the host without --server, --personal or plan files."
                 )
-            if apply and dry_run:
-                raise ValueError("Choose either --dry-run or --apply.")
+            validate_mode(dry_run, apply)
             if before_login and (only or dedicated):
                 raise ValueError("Use --before-login on its own.")
             if apply and not (only or dedicated or before_login):

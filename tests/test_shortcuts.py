@@ -30,7 +30,9 @@ def browser(monkeypatch):
 
 def test_open_and_lookup(browser):
     row, launch = browser
-    lookup = runner.invoke(cli.app, ["open", "blog", "--json"])
+    legacy = runner.invoke(cli.app, ["open", "blog", "--json"])
+    assert legacy.exit_code == 2 and "--dry-run" in json.loads(legacy.stdout)["error"]
+    lookup = runner.invoke(cli.app, ["open", "blog", "--dry-run", "--json"])
     assert json.loads(lookup.output) == {"name": "blog", "url": row["url"]}
     launch.assert_not_called()
     runtime.check_engine.assert_called_once_with(row)

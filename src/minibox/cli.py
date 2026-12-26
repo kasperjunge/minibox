@@ -1,14 +1,37 @@
 """One CLI for people and non-interactive agents."""
 
 import json
+import sys
 from typing import Annotated
 
 import typer
+from typer.core import TyperGroup
 
 from .commands import apps, backups, headless, host, setup
 from .commands.common import Json, errors, out
 
+
+class MiniboxGroup(TyperGroup):
+    """Format parser failures before a command callback can handle them."""
+
+    def main(self, args=None, *, standalone_mode=True, **kwargs):
+        argv = list(sys.argv[1:] if args is None else args)
+        options = argv[: argv.index("--")] if "--" in argv else argv
+        if not standalone_mode or "--json" not in options:
+            return super().main(args=argv, standalone_mode=standalone_mode, **kwargs)
+        try:
+            code = super().main(args=argv, standalone_mode=False, **kwargs)
+        except typer.TyperException as exc:
+            typer.echo(json.dumps({"error": exc.format_message()}))
+            code = exc.exit_code
+        except typer.Abort:
+            typer.echo(json.dumps({"error": "Aborted."}))
+            code = 1
+        raise SystemExit(code or 0)
+
+
 app = typer.Typer(
+    cls=MiniboxGroup,
     invoke_without_command=True,
     help="🐹 Host websites and apps on your Mac mini.",
     epilog="Run minibox for the dashboard. Use minibox COMMAND --help for details.",

@@ -31,7 +31,7 @@ def cli(*args, fail=False):
     return json.loads(result.stdout)
 
 
-def test_preview_and_decline():
+def test_setup_previews_without_prompting():
     changes = cli("doctor")["changes"]
     assert cli("setup")["changes"] == changes
     assert set(changes) == {"sleep", "autorestart"}
@@ -40,9 +40,9 @@ def test_preview_and_decline():
     assert cli("setup", "--personal", "--apply")["changes"] == {}
     assert "error" in cli("setup", "--apply", "--dry-run", fail=True)
     for args in ([], ["--dry-run"]):
-        result = runner.invoke(app, ["server", "setup", *args], input="2\nn\n")
+        result = runner.invoke(app, ["server", "setup", *args], input="2\ny\n")
         assert result.exit_code == 0
-        assert ("Apply these" in result.output) == (not args)
+        assert "Apply these" not in result.output and "Undo with" in result.output
     server.subprocess.run.assert_not_called()
 
 
@@ -135,6 +135,7 @@ def test_schedule_lifecycle(agent, tmp_path, monkeypatch):
     import plistlib
 
     args = ("schedule", "install", "--require", "demo", "--no-public")
+    assert cli(*args, "--dry-run") == cli(*args)
     assert cli(*args)["status"] == "would install"
     assert not agent.settings().exists()
     assert cli(*args, "--apply")["status"] == "installed"
@@ -213,8 +214,8 @@ def test_unlock_route(monkeypatch, version, arm, ssh, expected):
     assert reboot.unlock_route(True, ssh) == expected
 
 
-def test_personal_setup_default_and_conflict():
-    result = runner.invoke(app, ["server", "setup"], input="\n")
+def test_personal_setup_and_conflict():
+    result = runner.invoke(app, ["server", "setup", "--personal"])
     assert result.exit_code == 0
     assert "Profile: personal" in result.output
     assert "Apply these" not in result.output
@@ -255,7 +256,7 @@ def test_guided_headless_setup(monkeypatch):
         server, "read", lambda *args: READY if args[0] == server.PMSET else "available"
     )
     monkeypatch.setattr(lima, "setup", Mock())
-    result = runner.invoke(app, ["server", "setup"], input="3\nn\n")
+    result = runner.invoke(app, ["server", "setup", "--before-login"])
     assert result.exit_code == 0
     lima.setup.assert_not_called()
     args = ("setup", "--before-login", "--apply")

@@ -121,8 +121,22 @@ snapshot with an `apps` array. Use `minibox list --json` for a flat inventory.
 Find URLs with `minibox status`, read logs with `minibox logs focus`,
 or run `minibox check` for a health report.
 
-Every command accepts `--json`. Use `minibox --help` to explore or
-`minibox --no-mascot` to give Mochi the day off.
+Use `minibox --help` to explore or `minibox --no-mascot` to give Mochi the day off.
+
+### Scripts and previews
+
+Put `--json` after the command for machine-readable output. Use `--dry-run`
+to preview. Both `deploy` and `stop` act immediately without it.
+Use `minibox open focus --dry-run --json` to get the URL without opening a
+browser. An SSH destination lookup also needs both flags.
+
+Power changes, schedule changes, cleanup, rollback, Docker startup and Lima
+setup preview by default. Replace `--dry-run` with `--apply` after review.
+For AC power changes, authorize with `sudo -v` in your terminal first.
+
+Exit codes are 0 for success, 1 for a failed operation or check, and 2 for
+command syntax errors. Check the report for advisory findings, incomplete
+setup tasks and pending DNS verification even when the command succeeds.
 
 ## Choose who gets in
 
@@ -236,6 +250,7 @@ to verify that your apps come back.
 Install minibox on both ends of an SSH connection. Update scripts to use
 `minibox`. Existing `homedeploy.yaml` files and `~/.homedeploy/` state are
 used when their minibox equivalents are absent. Keep existing state in place.
+See the [upgrade and rollback guide](docs/upgrade.md) for scripts and scheduled jobs.
 
 </details>
 

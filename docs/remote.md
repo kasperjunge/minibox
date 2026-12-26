@@ -26,8 +26,8 @@ minibox status --server home
 Run `minibox connect home` or `minibox connect --server home` in a terminal.
 With one saved server, `minibox connect` is enough. Type `exit` to return.
 The shell uses the same trusted host and key as deployments with agent,
-X11 and port forwarding disabled. Both `--dry-run` and `--json` show the
-saved destination without connecting.
+X11 and port forwarding disabled. Use `minibox connect home --dry-run`
+to inspect the destination without connecting. Add `--json` for scripts.
 
 From an app directory, preview and deploy. Omitting `--server` runs locally.
 

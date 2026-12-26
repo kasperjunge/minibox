@@ -83,7 +83,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "rich", specifier = ">=14,<16" },
-    { name = "typer", specifier = ">=0.16,<1" },
+    { name = "typer", specifier = ">=0.29.5,<1" },
 ]
 
 [package.metadata.requires-dev]

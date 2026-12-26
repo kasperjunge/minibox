@@ -21,7 +21,7 @@ from .. import (
 )
 from ..config import MANIFEST, NAME, App, default_manifest
 from ..targets import Destination
-from .common import APPS, START, Json, Target, emit, err, errors, out
+from .common import APPS, START, DryRun, Json, Target, emit, err, errors, out, require_preview
 
 
 def templates(
@@ -214,11 +214,12 @@ def watch(
             return
 
 
-def open_app(name: str, json_output: Json = False):
-    """Open a running app on this Mac. With --json, only return its URL."""
+def open_app(name: str, dry_run: DryRun = False, json_output: Json = False):
+    """Open a running app on this Mac. Use --dry-run --json to look up its URL."""
     import webbrowser
 
     with errors(json_output):
+        require_preview(dry_run, json_output)
         if not re.fullmatch(NAME, name):
             raise ValueError("Invalid app name.")
         docker.check_local()
@@ -245,9 +246,13 @@ def open_app(name: str, json_output: Json = False):
             valid = url == f"https://{row['domain']}" and re.fullmatch(r"https://[a-z0-9.-]+", url)
         if not valid:
             raise ValueError("Invalid deployment URL.")
-        if not json_output and not webbrowser.open(url):
+        if not dry_run and not webbrowser.open(url):
             raise RuntimeError(f"Could not launch the browser. Open {url} manually.")
-        emit({"name": name, "url": url}, json_output, f"Opening {url}")
+        emit(
+            {"name": name, "url": url},
+            json_output,
+            f"Would open {url}" if dry_run else f"Opening {url}",
+        )
 
 
 def list_apps(
@@ -303,12 +308,16 @@ def logs(
         emit(row, json_output, "\n".join(row["lines"]) or "No logs yet.")
 
 
-def stop(name: str, json_output: Json = False):
+def stop(name: str, dry_run: DryRun = False, json_output: Json = False):
     """Remove local containers and Serve route. Cloudflare DNS and credentials stay."""
     with errors(json_output), runtime.lock():
         docker.capacity()
-        row = runtime.stop(name)
+        row = runtime.stop(name, dry_run=dry_run)
         message = f"Stopped {name}."
+        if dry_run:
+            message = f"Would stop {name} and remove projects: {', '.join(row['projects'])}."
+            if row["serve_port"]:
+                message += f" Would remove the Serve route on port {row['serve_port']}."
         if row["domain"]:
             message += f" Cloudflare still has the tunnel and DNS record for {row['domain']}."
         emit(row, json_output, message)

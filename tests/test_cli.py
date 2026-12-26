@@ -95,6 +95,8 @@ def test_serve():
     assert "--share" in cli("deploy", fail=True)["error"]
     assert cli("deploy", "--share")["url"] == "https://test.ts.net:9999"
     tailscale.enable.assert_called_once()
+    assert cli("stop", "hello", "--dry-run")["serve_port"] == 9999
+    tailscale.disable.assert_not_called()
     cli("stop", "hello")
     tailscale.disable.assert_called_once_with(*tailscale.enable.call_args.args)
 
@@ -566,7 +568,7 @@ def test_public_commands_use_existing_remote_protocol(ssh, monkeypatch):
     docker.run.side_effect = None
     docker.run.return_value = ""
     assert cli("status", "--server", "home")["apps"] == cli("list", "--server", "home") == []
-    assert cli("connect", "home") == cli("ssh", "home")
+    assert cli("connect", "home", "--dry-run") == cli("ssh", "home", "--dry-run")
 
 
 def test_backup_and_ssh_share_source_format(ssh):
@@ -736,3 +738,79 @@ def test_ssh_failure_after_preview_never_retries_locally(ssh):
     assert ssh.call_count == 2
     docker.ensure_image.assert_not_called()
     assert runtime.states() == []
+
+
+def test_stop_preview_keeps_services_and_state():
+    cli("init", "hello")
+    row = cli("deploy")
+    docker.compose.reset_mock()
+    plan = cli("stop", "hello", "--dry-run")
+    assert plan["status"] == "planned" and plan["projects"] == [row["project"]]
+    assert runtime.state("hello")["project"] == row["project"]
+    docker.compose.assert_not_called()
+    tailscale.disable.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["deploy", "--bad-flag"],
+        ["open"],
+        ["logs", "hello", "--lines", "oops"],
+        ["setup", "invalid"],
+        ["server", "schedule", "--minutes", "0"],
+        ["unknown"],
+    ],
+)
+def test_machine_usage_errors(args):
+    result = runner.invoke(app, [*args, "--json"], catch_exceptions=False)
+    assert result.exit_code == 2
+    assert json.loads(result.stdout)["error"]
+    assert not result.stderr
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["server", "cleanup", "demo"],
+        ["server", "schedule", "remove"],
+        ["server", "recovery", "start-docker"],
+        ["headless", "setup", "start"],
+        ["rollback", "demo", "missing"],
+        ["setup", "power", "--only", "sleep"],
+    ],
+)
+def test_contradictory_modes_fail_before_dispatch(args):
+    result = cli(*args, "--dry-run", "--apply", fail=True)
+    assert "either --dry-run or --apply" in result["error"]
+    docker.run.assert_not_called()
+
+
+def test_linked_upgrade_and_rollback_preserve_existing_deployment(tmp_path, monkeypatch):
+    from minibox import remote, schedule
+
+    legacy = tmp_path / ".homedeploy"
+    legacy.mkdir()
+    monkeypatch.setattr(runtime, "ROOT", runtime.state_root(tmp_path))
+    cli("init", "demo")
+    original = Path("homedeploy.yaml")
+    manifest.rename(original)
+    row = cli("deploy")
+    remote.add("home", "mini")
+    runtime.write(schedule.settings(), {"minutes": 5})
+    current = tmp_path / ".minibox"
+    for linked in (True, False):
+        if linked:
+            current.symlink_to(legacy.name, target_is_directory=True)
+            manifest.symlink_to(original)
+        else:
+            current.unlink()
+            manifest.unlink()
+        monkeypatch.setattr(runtime, "ROOT", runtime.state_root(tmp_path))
+        assert runtime.ROOT == legacy
+        assert runtime.state("demo")["project"] == row["project"]
+        assert cli("deploy", "--dry-run")["local_port"] == row["local_port"]
+        assert remote.ssh_alias("home") == "mini"
+        assert json.loads(schedule.settings().read_text()) == {"minutes": 5}
+    current.mkdir()
+    assert runtime.state_root(tmp_path) == current

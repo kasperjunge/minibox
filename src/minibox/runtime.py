@@ -14,9 +14,19 @@ from . import bundle, cloudflare, docker, lima, tailscale
 from .compose import CURL, render
 from .config import NAME, App, load, mount
 
-ROOT = Path.home() / ".minibox"
-if not ROOT.exists() and (Path.home() / ".homedeploy").is_dir():
-    ROOT = Path.home() / ".homedeploy"
+
+def state_root(home: Path) -> Path:
+    """Keep the original paths for live mounts, even during a linked upgrade."""
+    current = home / ".minibox"
+    legacy = home / ".homedeploy"
+    if legacy.is_dir() and (
+        not current.exists() or (current.is_symlink() and current.samefile(legacy))
+    ):
+        return legacy
+    return current
+
+
+ROOT = state_root(Path.home())
 
 
 @contextmanager
@@ -86,13 +96,29 @@ def discard_pending(name: str) -> bool:
     return True
 
 
-def stop(name: str) -> dict:
-    pending = discard_pending(name)
-    if pending and not (directory(name) / "state.json").exists():
-        return {"name": name, "status": "stopped", "domain": None}
-    row = state(name)
-    remove(row, staged=False)
-    return {"name": name, "status": "stopped", "domain": row["domain"]}
+def stop(name: str, *, dry_run: bool = False) -> dict:
+    pending = directory(name) / "pending.json"
+    staged = json.loads(pending.read_text()) if pending.exists() else None
+    active = state(name) if staged is None or (directory(name) / "state.json").exists() else None
+    rows = [row for row in (staged, active) if row is not None]
+    for row in rows:
+        if row.get("name") != name:
+            raise ValueError("Deployment name does not match the saved state.")
+        project_dir(row)
+        check_engine(row)
+    result = {"name": name, "domain": active["domain"] if active else None}
+    if dry_run:
+        return {
+            **result,
+            "status": "planned",
+            "projects": [row["project"] for row in rows],
+            "serve_port": active["https_port"] if active else None,
+        }
+    if staged:
+        remove(staged, staged=True)
+    if active:
+        remove(active, staged=False)
+    return {**result, "status": "stopped"}
 
 
 def free_port() -> int:

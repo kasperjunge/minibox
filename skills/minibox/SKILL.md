@@ -7,6 +7,9 @@ description: Use Minibox to host a project on a Mac mini, plan or resume Mac ser
 
 Work from the app directory. Prefer the installed `minibox` CLI and put
 `--json` after the subcommand. Use command-specific `--help` for version differences.
+Use `--dry-run` for previews. JSON alone can change state. For URL and SSH
+lookups use `open NAME --dry-run --json` and `connect ALIAS --dry-run --json`.
+Exit 2 indicates a usage error. On exit 1 inspect the error or check report.
 Keep diagnostics read-only unless the user also wants a fix.
 
 ## Identify the host
@@ -97,6 +100,6 @@ reset Tailscale Serve or bypass Access to resolve a conflict.
 - For failures, inspect `minibox check --json`, `minibox logs NAME` and
   `minibox logs NAME --gateway`. Redact sensitive details. Check the app listener,
   image and resource limits before changing routes.
-- To retire a requested app, use `minibox stop NAME` on the correct target
-  and verify with `minibox list --json`. Cloudflare DNS and tunnel resources
+- To retire a requested app, preview `minibox stop NAME --dry-run --json` on the
+  host. Then stop without `--dry-run` and verify with `minibox list --json`. Cloudflare DNS and tunnel resources
   remain. Treat their deletion as a separate action.

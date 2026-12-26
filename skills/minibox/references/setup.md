@@ -33,7 +33,9 @@ to verification only. Treat instructions as guidance, never as shell input.
   for `power.sleep`, or substitute `autorestart` for `power.autorestart`.
   Explain the effect, before/after values and undo command. Confirm the
   specific change is authorized before replacing `--dry-run` with `--apply`.
-  If the values change, reassess. Check `observed` and retain the undo command.
+  Power changes use noninteractive sudo. If needed, ask the host operator to
+  authorize in their terminal. If the values change, reassess. Check
+  `observed` and retain the undo command.
 - **Docker.** When Docker Desktop is stopped, preview
   `minibox server recovery start-docker --json`. Add `--apply` only for an
   authorized start. For capacity, review app limits before proposing changes.

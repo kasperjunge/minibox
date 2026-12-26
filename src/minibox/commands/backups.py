@@ -7,7 +7,7 @@ import typer
 
 from .. import recovery
 from ..config import default_manifest
-from .common import ADVANCED, Apply, Json, emit, errors
+from .common import ADVANCED, Apply, DryRun, Json, emit, errors, validate_mode
 
 
 def backup(output: Path, manifest: Path = default_manifest, json_output: Json = False):
@@ -27,6 +27,7 @@ def restore(file: Path, destination: Path, json_output: Json = False):
 def rollback(
     name: str,
     file: Path,
+    dry_run: DryRun = False,
     apply: Apply = False,
     data: Path | None = None,
     share: Annotated[bool, typer.Option("--share")] = False,
@@ -36,6 +37,7 @@ def rollback(
 ):
     """Preview replacing an active app from a trusted source backup."""
     with errors(json_output):
+        validate_mode(dry_run, apply)
         row = recovery.rollback(
             name, file, apply, data=data, share=share, publish=publish, protect=protect
         )

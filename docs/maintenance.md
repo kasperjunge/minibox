@@ -17,7 +17,7 @@ live checks from outside the Mac.
 ## Scheduled checks
 
 ```sh
-minibox server schedule install --minutes 5 --require hello
+minibox server schedule install --minutes 5 --require hello --dry-run
 minibox server schedule install --minutes 5 --require hello --apply
 minibox server schedule status --json
 minibox server schedule remove --apply
@@ -46,7 +46,7 @@ results in System Settings. Review SSH keys and firewall exceptions manually.
 ```sh
 minibox backup hello.backup
 minibox restore hello.backup recovered
-minibox rollback hello hello.backup --json
+minibox rollback hello hello.backup --dry-run --json
 minibox rollback hello hello.backup --apply
 ```
 

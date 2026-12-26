@@ -21,6 +21,7 @@ Target = Annotated[
 
 Personal = Annotated[bool, typer.Option("--personal", help="Keep existing power preferences.")]
 
+DryRun = Annotated[bool, typer.Option("--dry-run", help="Preview without applying changes.")]
 Apply = Annotated[bool, typer.Option("--apply", help="Execute the previewed operation.")]
 
 
@@ -28,6 +29,17 @@ START = "Get started"
 APPS = "Manage apps"
 HOST = "Manage your server"
 ADVANCED = "Advanced"
+
+
+def validate_mode(dry_run: bool, apply: bool):
+    if dry_run and apply:
+        raise ValueError("Choose either --dry-run or --apply.")
+
+
+def require_preview(dry_run: bool, machine: bool):
+    """Old JSON lookups must never start an interactive session."""
+    if machine and not dry_run:
+        raise typer.BadParameter("Use --dry-run --json to preview, or omit --json to launch.")
 
 
 def emit(result, machine: bool, message: str):
@@ -41,7 +53,7 @@ def emit(result, machine: bool, message: str):
 def errors(machine: bool):
     try:
         yield
-    except typer.Exit:
+    except (typer.Exit, typer.Abort):
         raise
     except (ValueError, RuntimeError, OSError, yaml.YAMLError) as exc:
         message = str(exc)

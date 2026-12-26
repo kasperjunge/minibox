@@ -24,7 +24,10 @@ def ssh(*args):
 
 def test_single_server_preview(launch):
     remote.add("home", "mini")
-    assert json.loads(ssh("--json").output) == {
+    for command in ("connect", "ssh"):
+        result = runner.invoke(app, [command, "--json"])
+        assert result.exit_code == 2 and "--dry-run" in json.loads(result.stdout)["error"]
+    assert json.loads(ssh("--dry-run", "--json").output) == {
         "status": "planned",
         "server": "home",
         "alias": "mini",
@@ -38,8 +41,8 @@ def test_explicit_choice(launch):
     remote.add("home", "mini")
     remote.add("work", "office")
     assert "home, work" in json.loads(ssh("--json").output)["error"]
-    assert json.loads(ssh("work", "--json").output)["alias"] == "office"
-    assert json.loads(ssh("--server", "home", "--json").output)["alias"] == "mini"
+    assert json.loads(ssh("work", "--dry-run", "--json").output)["alias"] == "office"
+    assert json.loads(ssh("--server", "home", "--dry-run", "--json").output)["alias"] == "mini"
     assert ssh("home", "--server", "work").exit_code == 1
     assert ssh("missing").exit_code == 1
     launch.assert_not_called()

@@ -4,7 +4,7 @@ import typer
 
 from .. import lima
 from .apps import deploy, list_apps, logs, stop, tunnel_app
-from .common import Apply, Json, emit, errors, select_lima
+from .common import Apply, DryRun, Json, emit, errors, select_lima, validate_mode
 from .host import checkup, server_monitor, server_recovery
 
 lima_app = typer.Typer(no_args_is_help=True, help="Experimental loopback-only Lima VM.")
@@ -14,11 +14,13 @@ lima_app.callback()(select_lima)
 @lima_app.command("setup")
 def lima_setup(
     action: str = typer.Argument("status", help="status, create, start, enable or disable"),
+    dry_run: DryRun = False,
     apply: Apply = False,
     json_output: Json = False,
 ):
     """Preview or apply VM creation, startup and system boot registration."""
     with errors(json_output):
+        validate_mode(dry_run, apply)
         report = lima.setup(action, apply)
         lines = [
             report["status"],
