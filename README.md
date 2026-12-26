@@ -48,8 +48,9 @@ commands. Use `--personal` to leave power settings alone. JSON previews by
 default. `--apply` approves all proposed changes and uses noninteractive sudo
 with `--json`. Check `observed` for the resulting values, including partial failures.
 
-Docker Desktop may need a sign-in after reboot. Review its startup preference
-and FileVault manually. Status reports container state. Verify local URLs on
+Run `minibox server recovery` to check power recovery, FileVault, Remote Login
+and Docker Desktop startup. Follow the [restart drill](docs/maintenance.md#recovery-after-a-restart)
+to verify all managed apps together. Status reports container state. Verify local URLs on
 the Mac and shared routes from another device after restart.
 
 ## Manage from a laptop

@@ -7,7 +7,6 @@ import shlex
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import UUID
 
 from . import docker, runtime, server
 from .config import NAME, App, load, mount
@@ -75,6 +74,12 @@ def call(name: str, *args: str, payload: bytes = b""):
         result = json.loads(proc.stdout)
     except ValueError as exc:
         raise RuntimeError("Check the remote minibox version and noninteractive PATH.") from exc
+    if (
+        proc.returncode == 1
+        and args[:2] == ("server", "recovery")
+        and result.get("status") == "incomplete"
+    ):
+        return result
     if proc.returncode:
         raise RuntimeError(result.get("error", "Remote command failed."))
     return result
@@ -177,10 +182,7 @@ def acceptance(name: str, passed: str | None, reset: bool, begin_reboot: bool = 
             if previous["project"] == row["project"]:
                 progress = previous
         if begin_reboot or passed == "reboot":
-            try:
-                session = str(UUID(server.read("/usr/sbin/sysctl", "-n", "kern.bootsessionuuid")))
-            except ValueError as exc:
-                raise RuntimeError("Cannot verify the Mac boot session.") from exc
+            session = server.boot_session()
             if begin_reboot:
                 progress["boot"] = session
                 if "reboot" in progress["passed"]:

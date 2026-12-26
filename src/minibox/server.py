@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from uuid import UUID
 
 from . import docker, runtime
 
@@ -46,6 +47,18 @@ def power() -> dict[str, int]:
             if key == "sleep" or raw in ("0", "1"):
                 values[key] = int(raw)
     return values
+
+
+def boot_session() -> str:
+    try:
+        return str(UUID(read("/usr/sbin/sysctl", "-n", "kern.bootsessionuuid")))
+    except ValueError as exc:
+        raise RuntimeError("Cannot verify the Mac boot session.") from exc
+
+
+def filevault() -> bool | None:
+    vault = read("/usr/bin/fdesetup", "status").splitlines()
+    return {"FileVault is On.": True, "FileVault is Off.": False}.get(vault[0] if vault else "")
 
 
 def startup() -> bool | None:
@@ -116,10 +129,7 @@ def diagnose(personal: bool = False) -> dict:
             }
         checks[key] = {"status": status, "value": value, "message": advice}
 
-    vault = read("/usr/bin/fdesetup", "status").splitlines()
-    encrypted = {"FileVault is On.": True, "FileVault is Off.": False}.get(
-        vault[0] if vault else ""
-    )
+    encrypted = filevault()
     login = startup()
     checks["filevault"] = {
         "status": "unknown" if encrypted is None else "info" if encrypted else "review",

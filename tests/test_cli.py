@@ -379,3 +379,64 @@ def test_legacy_manifest():
     assert "already exists" in cli("init", "hello", fail=True)["error"]
     manifest.write_text("name: current\n")
     assert cli("deploy", "--dry-run")["name"] == "current"
+
+
+def test_recovery_over_ssh(ssh, monkeypatch):
+    from uuid import uuid4
+
+    from minibox import reboot, server
+
+    monkeypatch.setattr(reboot, "gui_session", lambda: "absent")
+    monkeypatch.setattr(server, "startup", lambda: False)
+    boot = str(uuid4())
+    monkeypatch.setattr(
+        server, "read", lambda *args: boot if args[-1] == "kern.bootsessionuuid" else ""
+    )
+    args = ("server", "recovery", "--server", "home")
+    docker.run.side_effect = None
+    docker.run.return_value = ""
+    assert "before restarting" in cli(*args, "check", fail=True)["error"]
+    assert "at least one" in cli(*args, "begin", fail=True)["error"]
+    cli("init", "hello")
+    row = cli("deploy")
+
+    def running(row):
+        docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
+
+    running(row)
+    result = cli(*args, "begin")
+    assert result["status"] == "baseline saved" and boot not in json.dumps(result)
+    assert cli(*args, "check", fail=True)["status"] == "incomplete"
+    boot = str(uuid4())
+    docker.run.side_effect = RuntimeError("engine unavailable")
+    assert "hello unknown" in cli(*args, "check", fail=True)["issues"]
+    docker.run.side_effect = None
+    assert cli(*args, "check")["status"] == "recovered"
+    running(cli("deploy"))
+    assert "hello was replaced since begin." in cli(*args, "check", fail=True)["issues"]
+    cli("stop", "hello")
+    assert "hello missing" in cli(*args, "check", fail=True)["issues"]
+
+
+def test_start_desktop_guards(monkeypatch):
+    from minibox import reboot
+
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    monkeypatch.setattr(docker, "check_local", Mock())
+    with pytest.raises(ValueError, match="Sign in"):
+        reboot.start_desktop("unknown", True)
+    docker.check_local.assert_not_called()
+    docker.run.side_effect = ["other"]
+    with pytest.raises(ValueError, match="desktop-linux"):
+        reboot.start_desktop("present", True)
+    docker.run.side_effect = ["desktop-linux", '{"Status":"stopped"}']
+    assert "would start" in reboot.start_desktop("present", False)
+    docker.run.side_effect = ["desktop-linux", '{"Status":"starting"}']
+    with pytest.raises(RuntimeError, match="confirmed"):
+        reboot.start_desktop("present", True)
+    docker.run.side_effect = ["desktop-linux", '{"Status":"running"}']
+    assert reboot.start_desktop("present", True) == "already running"
+    assert all(call.args[:2] != ("desktop", "start") for call in docker.run.call_args_list)
+    docker.run.side_effect = ["desktop-linux", '{"Status":"stopped"}', ""]
+    assert "started" in reboot.start_desktop("present", True)
+    docker.run.assert_called_with("desktop", "start", "--timeout", "90", timeout=100)

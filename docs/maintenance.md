@@ -65,12 +65,26 @@ Add `--apply` to remove only its pending Compose project and staged files.
 
 ## Recovery after a restart
 
-[FileVault](https://support.apple.com/guide/security/sec8447f5049/web) can
-require an unlock before the host is available. [Docker Desktop startup](https://docs.docker.com/desktop/settings-and-maintenance/settings/)
-depends on sign-in. A boot-time runtime would still need access to encrypted
-storage. Keep encryption enabled and arrange for someone to unlock and sign in
-during maintenance. Before a planned restart, run
-`minibox server test hello --begin-reboot`. Afterward, verify reachability
-and run `minibox server test hello --pass reboot`. The check requires a
-different boot session and the same deployment. It cannot determine whether
-someone signed in manually.
+Run `minibox server recovery` to inspect startup dependencies. Add
+`--server home` to any recovery command for a configured SSH target.
+
+1. Before planned maintenance, run `minibox server recovery begin`. This replaces
+   the saved list of healthy deployments and records the boot session.
+2. Restart manually when someone is available to unlock the Mac.
+3. Run `minibox server recovery check --json` over SSH as soon as possible.
+   Record whether a desktop session is present. Repeat after sign-in if needed.
+
+Check exits nonzero until the boot session changes and the original deployment
+versions pass monitor checks. It cannot prove that nobody signed in or that
+external routes work. Verify shared URLs separately with `minibox server test NAME`.
+
+[Apple supports manual FileVault unlock over SSH](https://support.apple.com/guide/security/sec8447f5049/web)
+after restart on Apple silicon with macOS 26 or later, Remote Login and network
+access. A loaded SSH service alone cannot confirm boot-time reachability.
+Minibox never unlocks the disk or changes login settings.
+
+[Docker Desktop startup](https://docs.docker.com/desktop/settings-and-maintenance/settings/)
+can depend on sign-in. Preview `minibox server recovery start-docker` after
+desktop login. Add `--apply` to [start Docker Desktop](https://docs.docker.com/reference/cli/docker/desktop/start/)
+when stopped on the local desktop-linux context. This can resume other
+containers too. Repeat the check once services settle.

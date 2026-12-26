@@ -191,3 +191,23 @@ def test_schedule_heartbeat(agent, monkeypatch, tmp_path):
     ping.assert_not_called()
     assert agent.sample() == 0
     ping.assert_called_once_with(file.read_text())
+
+
+@pytest.mark.parametrize(
+    "version,arm,ssh,expected",
+    [
+        ("26.0", "1", "enabled", "ssh_possible"),
+        ("26.0", "1", "unknown", "unknown"),
+        ("27", "1", "disabled", "local_unlock"),
+        ("26", "0", "enabled", "local_unlock"),
+        ("15", "1", "enabled", "local_unlock"),
+        ("", "", "enabled", "unknown"),
+    ],
+)
+def test_unlock_route(monkeypatch, version, arm, ssh, expected):
+    from minibox import reboot
+
+    monkeypatch.setattr(server, "read", Mock(side_effect=[version, arm]))
+    assert reboot.unlock_route(False, ssh) == "filevault_off"
+    assert reboot.unlock_route(None, ssh) == "unknown"
+    assert reboot.unlock_route(True, ssh) == expected

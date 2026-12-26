@@ -38,4 +38,13 @@ after a restart. Track implementation here. Live validation is a separate milest
 - [x] Validate the generated plist and preview on macOS.
 - [x] Verify HTTP content after replacement and rollback on a disposable local site.
 - [ ] Verify scheduled checks across login and missed-heartbeat alerts on a test Mac.
-- [ ] Evaluate a boot-time container runtime on an encrypted test Mac.
+
+## 5. Diagnose recovery across a restart
+
+- [x] Inspect power, disk unlock, user session and Docker Desktop dependencies.
+- [x] Compare all managed deployments across boots locally or via SSH.
+- [x] Preview and explicitly start stopped Docker Desktop after desktop login.
+- [x] Test changed boot sessions, missing apps and Docker failures offline.
+- [x] Inspect the live Mac and preview Docker startup without restarting it.
+- [ ] Run the [restart drill](maintenance.md#recovery-after-a-restart) on an encrypted test Mac.
+- [ ] Evaluate a boot-time runtime after disk unlock and before desktop sign-in.

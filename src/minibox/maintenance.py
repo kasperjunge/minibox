@@ -74,9 +74,13 @@ def monitor(min_free: int, no_public: bool, heartbeat: bool, required: list[str]
     return {"apps": apps, "free_gib": round(free, 2), "issues": issues, "heartbeat_sent": sent}
 
 
+def remote_login() -> str:
+    ssh = server.read("/usr/sbin/systemsetup", "-getremotelogin")
+    return {"Remote Login: On": "enabled", "Remote Login: Off": "disabled"}.get(ssh, "unknown")
+
+
 def audit() -> dict:
     firewall = server.read("/usr/libexec/ApplicationFirewall/socketfilterfw", "--getglobalstate")
-    ssh = server.read("/usr/sbin/systemsetup", "-getremotelogin")
     files = [
         runtime.ROOT,
         *runtime.ROOT.glob("tunnels/*/credentials.json"),
@@ -98,9 +102,7 @@ def audit() -> dict:
         else "disabled"
         if "is disabled" in firewall
         else "unknown",
-        "remote_login": {"Remote Login: On": "enabled", "Remote Login: Off": "disabled"}.get(
-            ssh, "unknown"
-        ),
+        "remote_login": remote_login(),
         "paths_checked": checked,
         "permission_warnings": unsafe,
         "manual": [

@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
 
-from . import docker, maintenance, recovery, remote, runtime, schedule, server
+from . import docker, maintenance, reboot, recovery, remote, runtime, schedule, server
 from .config import App
 
 app = typer.Typer(
@@ -552,3 +552,44 @@ def server_schedule(
         if last := report.get("last"):
             lines.extend(last["issues"] or ["Last checks passed."])
         emit(report, json_output, "\n".join(lines))
+
+
+@server_app.command("recovery")
+def server_recovery(
+    action: str = typer.Argument("status", help="status, begin, check or start-docker"),
+    target: Target = None,
+    apply: Apply = False,
+    json_output: Json = False,
+):
+    """Inspect startup dependencies and verify managed deployments across a reboot."""
+    with errors(json_output):
+        if target is not None:
+            flags = ["--apply"] if apply else []
+            report = remote.call(target, "server", "recovery", *flags, "--", action)
+        else:
+            report = reboot.report(action, apply)
+
+        def setting(value):
+            return "unknown" if value is None else "on" if value else "off"
+
+        lines = [
+            report["status"],
+            f"Restart after power loss: {setting(report['power_restart'])} · FileVault: {setting(report['filevault'])}",
+            f"Remote Login: {report['remote_login']} · SSH service: {'loaded' if report['ssh_service_observed'] else 'unconfirmed'}",
+            f"GUI session: {report['gui_session']} · Docker Desktop at login: {setting(report['docker_at_login'])}",
+            {
+                "filevault_off": "FileVault is off. Review disk protection.",
+                "local_unlock": "Arrange for local disk unlock.",
+                "ssh_possible": "Manual SSH unlock may work with a reachable network at boot.",
+                "unknown": "Check FileVault and Remote Login manually before restarting.",
+            }[report["unlock"]],
+        ]
+        if report["docker_at_login"] is not True:
+            lines.append("Check Docker Desktop > General > Start Docker Desktop when you sign in.")
+        if report["power_restart"] != 1:
+            lines.append("Preview power recovery with minibox server setup --dry-run.")
+        lines.extend(f"{row['name']}  {row['status']}" for row in report["apps"])
+        lines.extend(report["issues"])
+        emit(report, json_output, "\n".join(lines))
+    if report["status"] == "incomplete":
+        raise typer.Exit(1)

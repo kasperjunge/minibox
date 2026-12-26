@@ -33,7 +33,7 @@ def run(*args: str, timeout: int = 60) -> str:
     return proc.stdout.strip()
 
 
-def capacity() -> int:
+def check_local():
     endpoint = os.getenv("DOCKER_HOST") or run(
         "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"
     )
@@ -41,6 +41,10 @@ def capacity() -> int:
         os.getenv("DOCKER_CONTEXT") and os.getenv("DOCKER_HOST")
     ):
         raise RuntimeError("Select a local Docker Desktop context and unset DOCKER_HOST.")
+
+
+def capacity() -> int:
+    check_local()
     run("compose", "version")
     return int(run("info", "--format", "{{.MemTotal}}")) // 2**20
 
