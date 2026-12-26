@@ -7,9 +7,10 @@ import shutil
 import socket
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from . import cloudflare, docker, lima, tailscale
+from . import bundle, cloudflare, docker, lima, tailscale
 from .compose import CURL, render
 from .config import NAME, App, load, mount
 
@@ -156,6 +157,12 @@ def plan(
             else f"http://127.0.0.1:{port}"
         )
     return app, source, row
+
+
+def receive(payload: bytes, **options) -> dict:
+    with TemporaryDirectory() as tmp, lock():
+        manifest = bundle.unpack(payload, Path(tmp))
+        return deploy(manifest, remote=True, **options)
 
 
 def deploy(

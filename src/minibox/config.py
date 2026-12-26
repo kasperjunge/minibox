@@ -50,6 +50,16 @@ class App(BaseModel):
         return self.memory_mb + (128 if self.domain else 64)
 
 
+MANIFEST = Path("minibox.yaml")
+LEGACY_MANIFEST = Path("homedeploy.yaml")
+
+
+def default_manifest() -> Path:
+    if not MANIFEST.exists() and LEGACY_MANIFEST.exists():
+        return LEGACY_MANIFEST
+    return MANIFEST
+
+
 def flat_yaml(raw: str) -> dict:
     if len(raw) > 16384:
         raise ValueError("YAML exceeds 16 KiB.")

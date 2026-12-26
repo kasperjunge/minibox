@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from . import maintenance, remote, runtime, server
+from . import acceptance, maintenance, runtime, server
 from .config import flat_yaml
 
 TITLES = {
@@ -216,8 +216,8 @@ def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
     for app in apps:
         name = app["name"]
         key = f"app.{name}"
-        progress = remote.acceptance_progress(runtime.state(name))
-        for step, instruction in remote.acceptance_steps(app["access"]).items():
+        progress = acceptance.load_progress(runtime.state(name))
+        for step, instruction in acceptance.steps_for(app["access"]).items():
             if step in ("headless", "docker", "reboot") and not plan.recovery:
                 continue
             if step == "reboot":

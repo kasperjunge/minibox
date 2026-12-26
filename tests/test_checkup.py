@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from typer.testing import CliRunner
 
-from minibox import docker, maintenance, remote, runtime, server
+from minibox import acceptance, docker, maintenance, remote, runtime, server
 from minibox.cli import app
 
 runner = CliRunner()
@@ -152,7 +152,7 @@ def test_setup_evidence_follows_deployment_and_health():
     assert task["verification"] == "manual"
     assert (task["app"], task["project"], task["step"]) == ("blog", row["project"], "headless")
     for step in ("headless", "docker"):
-        remote.acceptance("blog", step, False)
+        acceptance.check("blog", step, False)
     assert "--begin-reboot" in setup_report()["next"]["instruction"]
     runtime.write(
         runtime.project_dir(row) / "acceptance.json",

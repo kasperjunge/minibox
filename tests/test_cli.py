@@ -191,7 +191,7 @@ def test_remote_static_lifecycle(ssh):
 
 
 def test_remote_limits_and_permissions(ssh, monkeypatch):
-    from minibox import remote
+    from minibox import bundle
 
     cli("init", "hello")
     args = ("deploy", "--server", "home")
@@ -199,14 +199,14 @@ def test_remote_limits_and_permissions(ssh, monkeypatch):
     assert "hidden" in cli(*args, fail=True)["error"]
     Path("public/.hidden").unlink()
     with monkeypatch.context() as context:
-        context.setattr(remote, "LIMIT", 2)
+        context.setattr(bundle, "LIMIT", 2)
         assert "24 MiB" in cli(*args, fail=True)["error"]
     ssh.assert_not_called()
     manifest.write_text("name: hello\naccess: private\nhttps_port: 9443\n")
     assert "--share" in cli(*args, fail=True)["error"]
     assert cli(*args, "--share")["access"] == "private"
     with pytest.raises(ValueError, match="file path"):
-        remote.receive(json.dumps({"app": {"name": "demo"}, "files": {"../escape": ""}}).encode())
+        runtime.receive(json.dumps({"app": {"name": "demo"}, "files": {"../escape": ""}}).encode())
 
 
 def test_remote_image_and_ssh_errors(ssh):
@@ -562,3 +562,14 @@ def test_public_commands_use_existing_remote_protocol(ssh):
     docker.run.return_value = ""
     assert cli("status", "--server", "home") == cli("list", "--server", "home") == []
     assert cli("connect", "home") == cli("ssh", "home")
+
+
+def test_backup_and_ssh_share_source_format(ssh):
+    cli("init", "hello")
+    asset = Path("public/icon.bin")
+    asset.write_bytes(bytes(range(256)))
+    cli("backup", "site.backup")
+    cli("deploy", "--server", "home", "--dry-run")
+    assert Path("site.backup").read_bytes() == ssh.call_args.kwargs["input"]
+    cli("restore", "site.backup", "restored")
+    assert (Path("restored") / asset).read_bytes() == asset.read_bytes()
