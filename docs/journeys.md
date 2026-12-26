@@ -29,7 +29,7 @@ from the right device. A running container alone cannot confirm public access.
 
 - [x] **1. Persistent checklist.** Recheck host and app health, remember the
   profile, resume per-deployment acceptance tests and expose the next task in JSON.
-- [ ] **2. Guided onboarding.** Ask about goals, generate relevant tasks for
+- [x] **2. Guided onboarding.** Ask about goals, generate relevant tasks for
   SSH, private sharing, domains and recovery, and import/export preferences.
 - [ ] **3. Agent-led setup.** Teach the skill to resume the plan, preview
   scoped changes, handle authorization, verify and hand back manual steps.

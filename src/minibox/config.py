@@ -50,22 +50,25 @@ class App(BaseModel):
         return self.memory_mb + (128 if self.domain else 64)
 
 
-def load(path: Path) -> App:
-    raw = path.read_text()
+def flat_yaml(raw: str) -> dict:
     if len(raw) > 16384:
-        raise ValueError("Manifest exceeds 16 KiB.")
+        raise ValueError("YAML exceeds 16 KiB.")
     # All fields are scalars. Reject duplicates, nested objects and YAML merges.
     node = yaml.compose(raw, Loader=yaml.SafeLoader)
     if not isinstance(node, yaml.MappingNode):
-        raise yaml.YAMLError("Expected a mapping in minibox.yaml.")
+        raise yaml.YAMLError("Expected a mapping in YAML.")
     seen = set()
     for k, v in node.value:
         if not isinstance(k, yaml.ScalarNode) or not isinstance(v, yaml.ScalarNode):
-            raise yaml.YAMLError("Use flat key-value pairs in minibox.yaml.")
+            raise yaml.YAMLError("Use flat key-value pairs in YAML.")
         if k.value in seen or k.value == "<<":
             raise ValueError(f"Duplicate or merged setting: {k.value}")
         seen.add(k.value)
-    return App.model_validate(yaml.safe_load(raw))
+    return yaml.safe_load(raw)
+
+
+def load(path: Path) -> App:
+    return App.model_validate(flat_yaml(path.read_text()))
 
 
 def mount(app: App, manifest: Path, data: Path | None) -> Path | None:

@@ -545,3 +545,8 @@ def test_remote_setup_checklist(ssh, monkeypatch):
     result = cli("setup", "status", "--server", "home", "--dedicated")
     assert result["server"] == "home" and result["profile"] == "dedicated"
     assert cli("setup", "next", "--server", "home")["next"]["id"] == "apps.first"
+    Path("setup-plan.yaml").write_text("profile: personal\nrecovery: false\n")
+    result = cli("setup", "--server", "home", "--plan", "setup-plan.yaml", "--export", "copy.yaml")
+    assert result["profile"] == "personal" and not result["goals"]["recovery"]
+    assert "setup-plan.yaml" not in ssh.call_args.args[0][-1]
+    assert ssh.call_args.kwargs["input"] == Path("copy.yaml").read_bytes()

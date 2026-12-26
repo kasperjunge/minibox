@@ -1,8 +1,13 @@
 """Recompute readiness on each visit. Only manual evidence survives a failed probe."""
 
 import json
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
 
 from . import maintenance, remote, runtime, server
+from .config import flat_yaml
 
 TITLES = {
     "headless": "Use with display asleep",
@@ -15,26 +20,55 @@ TITLES = {
 }
 
 
-def collect(profile: str | None = None) -> dict:
+class Plan(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    profile: Literal["personal", "dedicated"]
+    ssh: bool = False
+    private: bool = False
+    domain: bool = False
+    recovery: bool = True
+
+
+def parse(raw: str) -> Plan:
+    return Plan.model_validate(flat_yaml(raw))
+
+
+def saved_state() -> dict:
+    path = runtime.ROOT / "setup.json"
+    saved = json.loads(path.read_text()) if path.exists() else {}
+    if (
+        not isinstance(saved, dict)
+        or saved.get("profile", "personal") not in ("personal", "dedicated")
+        or not isinstance(saved.get("completed", []), list)
+    ):
+        raise ValueError("Invalid setup.json. Check the saved checklist.")
+    return saved
+
+
+def preferences(saved: dict) -> Plan:
+    goals = saved.get("goals", {})
+    if not isinstance(goals, dict) or "profile" in goals:
+        raise ValueError("Invalid setup goals.")
+    return Plan.model_validate({"profile": saved.get("profile", "personal"), **goals})
+
+
+def collect(profile: str | None = None, plan: Plan | None = None) -> dict:
     with runtime.lock():
         path = runtime.ROOT / "setup.json"
-        saved = json.loads(path.read_text()) if path.exists() else {}
-        if (
-            not isinstance(saved, dict)
-            or saved.get("profile", "personal") not in ("personal", "dedicated")
-            or not isinstance(saved.get("completed", []), list)
-        ):
-            raise ValueError("Invalid setup.json. Check the saved checklist.")
-        profile = profile or saved.get("profile", "personal")
+        saved = saved_state()
+        plan = plan or preferences(saved)
+        profile = profile or plan.profile
+        goals = plan.model_dump(exclude={"profile"})
         host = server.diagnose(profile == "personal", probe=True)
-        tasks, review = build(host, maintenance.audit())
+        tasks, review = build(host, maintenance.audit(), plan)
         completed = [task["id"] for task in tasks if task["status"] == "done"]
-        snapshot = {"profile": profile, "completed": completed}
+        snapshot = {"profile": profile, "goals": goals, "completed": completed}
         if snapshot != saved:
             runtime.write(path, snapshot)
         remaining = [t for t in tasks if t["status"] != "done"]
         return {
             "profile": profile,
+            "goals": goals,
             "status": "incomplete" if remaining else "complete",
             "progress": {"completed": len(completed), "total": len(tasks)},
             "tasks": tasks,
@@ -44,7 +78,7 @@ def collect(profile: str | None = None) -> dict:
         }
 
 
-def build(host: dict, audit: dict) -> tuple[list[dict], list[str]]:
+def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
     tasks = []
     done = set()
 
@@ -109,6 +143,57 @@ def build(host: dict, audit: dict) -> tuple[list[dict], list[str]]:
             checks["docker_at_login"]["value"],
             checks["docker_at_login"]["message"],
         )
+    if plan.ssh:
+        login = audit["remote_login"]
+        add(
+            "ssh.login",
+            "Remote Login enabled",
+            None if login == "unknown" else login == "enabled",
+            "Check System Settings > General > Sharing > Remote Login. Limit access to the hosting account.",
+        )
+        review.append(
+            "From your laptop, verify the SSH host key and run minibox server status --server ALIAS."
+        )
+    if plan.private:
+        add(
+            "private.cli",
+            "Tailscale CLI installed",
+            checks["tailscale"]["value"],
+            "Install Tailscale, enable its CLI and connect the Mac to your tailnet.",
+        )
+        connected = None
+        if checks["tailscale"]["value"]:
+            try:
+                status = json.loads(server.read("tailscale", "status", "--json"))
+                connected = status["BackendState"] == "Running"
+            except (ValueError, KeyError, TypeError):
+                pass
+        add(
+            "private.connected",
+            "Connected to Tailscale",
+            connected,
+            "Check tailscale status and sign in to the intended tailnet.",
+            requires=("private.cli",),
+        )
+        review.append("Review tailnet grants, enable HTTPS and check tailscale serve status.")
+    if plan.domain:
+        add(
+            "domain.cli",
+            "Cloudflare tunnel CLI installed",
+            checks["cloudflared"]["value"],
+            "Install cloudflared on the hosting Mac.",
+        )
+        add(
+            "domain.certificate",
+            "Cloudflare login certificate present",
+            (Path.home() / ".cloudflared/cert.pem").is_file(),
+            "Use cloudflared tunnel login for the intended zone. Verify the hostname and audience separately.",
+            requires=("domain.cli",),
+        )
+    if plan.private or plan.domain:
+        review.append(
+            "Sharing goals only check prerequisites. Confirm the audience before sharing an app."
+        )
     add(
         "apps.first",
         "Deploy a first app",
@@ -132,6 +217,8 @@ def build(host: dict, audit: dict) -> tuple[list[dict], list[str]]:
         key = f"app.{name}"
         progress = remote.acceptance_progress(runtime.state(name))
         for step, instruction in remote.acceptance_steps(app["access"]).items():
+            if step in ("headless", "docker", "reboot") and not plan.recovery:
+                continue
             if step == "reboot":
                 instruction = (
                     "Boot session saved. After the planned reboot, verify the app responds."
@@ -154,6 +241,8 @@ def summary(report: dict, next_only: bool) -> str:
     lines = [
         f"{report['profile'].capitalize()} Mac · {count['completed']}/{count['total']} complete"
     ]
+    goals = [key for key, enabled in report["goals"].items() if enabled]
+    lines.append("Goals · " + ", ".join(["hosting", *goals]))
     if report["reopened"]:
         lines.append("Reopened since last check · " + ", ".join(report["reopened"]))
     if not next_only:

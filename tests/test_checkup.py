@@ -178,3 +178,73 @@ def test_invalid_setup_snapshot_is_preserved():
     result = runner.invoke(app, ["setup", "--json"])
     assert result.exit_code == 1 and "Invalid setup" in result.output
     assert path.read_text() == "[]"
+
+
+def test_guide_roundtrip_and_persistence(tmp_path, monkeypatch):
+    import yaml
+
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    export = tmp_path / "plan.yaml"
+    args = ["setup", "guide", "--export", str(export)]
+    result = runner.invoke(app, args, input="y\ny\ny\ny\nn\ny\n", catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load(export.read_text()) == {
+        "profile": "dedicated",
+        "ssh": True,
+        "private": True,
+        "domain": True,
+        "recovery": False,
+    }
+    saved = setup_report("resume")
+    tasks = {t["id"]: t["status"] for t in saved["tasks"]}
+    assert tasks["ssh.login"] == "pending"
+    assert tasks["private.connected"] == tasks["domain.certificate"] == "blocked"
+    assert setup_report("--personal")["goals"] == saved["goals"]
+    assert setup_report("--plan", str(export))["profile"] == "dedicated"
+    assert runner.invoke(app, args).exit_code == 1
+    assert setup_report()["goals"] == saved["goals"]
+
+
+def test_guide_cancel_and_json_do_not_save():
+    result = runner.invoke(app, ["setup", "guide"], input="n\nn\nn\nn\nn\nn\n")
+    assert result.exit_code == 1
+    result = runner.invoke(app, ["setup", "guide", "--json"])
+    assert result.exit_code == 1 and "--plan" in json.loads(result.output)["error"]
+    assert not (runtime.ROOT / "setup.json").exists()
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "private: false\nprivate: true",
+        "domain: [true]",
+        "completed: done",
+        "ssh: 'true'",
+        "profile: dedicated",
+        "recovery: 1",
+    ],
+)
+def test_bad_plan_cannot_replace_saved_preferences(extra, tmp_path):
+    setup_report("--dedicated")
+    path = tmp_path / "bad.yaml"
+    path.write_text(f"profile: personal\n{extra}\n")
+    result = runner.invoke(app, ["setup", "--plan", str(path), "--json"])
+    assert result.exit_code == 1 and "error" in json.loads(result.output)
+    assert setup_report()["profile"] == "dedicated"
+
+
+def test_recovery_optional_access_still_required(tmp_path, monkeypatch):
+    row = deployment(project="hd-blog-12345678", access="private")
+    runtime.listing.return_value = [row]
+    runtime.project_dir(row).mkdir(parents=True)
+    runtime.write(runtime.directory("blog") / "state.json", row)
+    path = tmp_path / "plan.yaml"
+    path.write_text("profile: personal\nprivate: true\nrecovery: false\n")
+    monkeypatch.setattr(server.shutil, "which", lambda tool: tool)
+    monkeypatch.setattr(
+        server, "read", lambda *args: '{"BackendState":"Running"}' if args[0] == "tailscale" else ""
+    )
+    result = setup_report("--plan", str(path))
+    assert result["next"]["id"] == "app.blog.private"
+    assert "app.blog.reboot" not in {t["id"] for t in result["tasks"]}
+    assert setup_report()["next"]["id"] == "app.blog.private"

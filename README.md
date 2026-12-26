@@ -145,6 +145,24 @@ Verify shared access from another device too.
 
 ## Keep the Mac running
 
+Run `minibox setup guide` to choose personal or dedicated use, laptop
+management over SSH, private sharing with Tailscale, custom domains with
+Cloudflare and recovery tests. Sharing goals check prerequisites only.
+Publishing still requires explicit authorization.
+
+Save the answers for another Mac or import them without prompts.
+
+```sh
+minibox setup guide --export plan.yaml
+minibox setup --plan plan.yaml --json
+```
+
+The flat plan holds `profile` plus four booleans named `ssh`, `private`,
+`domain` and `recovery`. Import replaces preferences. Omitted sharing and SSH
+goals default off and omitted recovery defaults on. With `--server ALIAS`,
+plan files stay on the client and the host saves preferences and progress.
+Exports exclude host details and test results. Choose a new filename.
+
 Run `minibox setup` to see your checklist. It refreshes live checks and
 saves progress on the host without changing system settings or deployments.
 
@@ -154,7 +172,7 @@ minibox setup next
 minibox setup resume --json
 ```
 
-The first run defaults to personal use. Choose `--dedicated` to include AC
+Without a plan or guide, the first run defaults to personal use. Choose `--dedicated` to include AC
 power and Docker sign-in checks or `--personal` to switch back. Add
 `--server ALIAS` for a saved Mac. Instructions refer to the hosting Mac.
 
