@@ -1,6 +1,6 @@
 ---
 name: minibox
-description: Use Minibox to connect a laptop to a Mac mini, select a default server, host a project on a Mac mini, plan or resume Mac server setup from a Minibox checklist, migrate existing Docker Compose services, manage local or SSH deployments, or diagnose Minibox Docker, Tailscale, Cloudflare and DNS issues. Use for requests like "connect my MacBook to my mini" or "host this on my Mac mini".
+description: Use Minibox to connect a laptop to a Mac mini, inventory running services, discover routes, host a project on a Mac mini, plan or resume Mac server setup from a Minibox checklist, migrate existing Docker Compose services, manage local or SSH deployments, or diagnose Minibox Docker, Tailscale, Cloudflare and DNS issues. Use for requests like "connect my MacBook to my mini" or "host this on my Mac mini".
 ---
 
 # Minibox
@@ -76,10 +76,17 @@ and deployment steps below. Verify with `minibox check focus` and offer
 
 ## Migrate existing services
 
-1. **Inventory on the host.** Compare `minibox list --json` with
-   `docker compose ls` and running containers by Compose project and service.
-   Existing Homedeploy apps may already be managed. Keep their state and
-   mounts in place. Never fabricate Minibox state or move a live volume.
+1. **Inventory the paired mini.** Start with `minibox server inventory --json`
+   and `minibox server routes --json`. Use `minibox inspect NAME --json` for
+   each relevant app. Group containers by Compose project and service.
+   Report unregistered containers separately from unmatched routes. Never
+   assume a listener is an app. Keep existing registrations and volumes.
+   Distinguish management, container state, host health and observed exposure.
+   Preserve multiple routes. Treat ambiguous origins and Cloudflare edge policy
+   as unknown unless verified. Never construct or reveal private paths.
+   For drift, compare with a trusted previous snapshot using
+   `minibox server routes --against FILE --json`. Keep snapshots private.
+   A request to inventory is read-only. Link only services the user authorizes.
 2. **Trace each service.** Inspect selected metadata for image, user, ports,
    mounts and write modes, restart policy, resource limits and dependencies.
    Check the source Compose file, launcher, backups, reverse proxies, tunnels

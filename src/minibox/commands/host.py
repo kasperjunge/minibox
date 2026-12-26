@@ -9,10 +9,12 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import typer
+from rich.console import Group
 from rich.live import Live
 from rich.text import Text
 
 from .. import (
+    dashboard,
     docker,
     recovery,
     remote,
@@ -142,6 +144,7 @@ def server_summary(report: dict) -> str:
 
 @server_app.command("status", hidden=True)
 def server_status(
+    ctx: typer.Context,
     target: Target = None,
     watch: Annotated[
         bool, typer.Option("--watch", help="Refresh in a terminal until Ctrl+C.")
@@ -152,17 +155,20 @@ def server_status(
     """Show host resources, managed apps and URLs. JSON and pipes return one sample."""
     with errors(json_output):
         destination = Destination(target)
-        prefix = f"Server {target} (loopback URLs open there)\n" if target else ""
         report = destination.status()
-        if not watch or json_output or not out.is_terminal or out.is_dumb_terminal:
-            emit(report, json_output, prefix + server_summary(report))
+        if json_output:
+            typer.echo(json.dumps(report))
+            return
+        mascot = ctx.obj["mascot"]
+        if not watch or not out.is_terminal or out.is_dumb_terminal:
+            out.print(dashboard.status_panel(out, report, mascot=mascot))
             return
         try:
             with Live(console=out, auto_refresh=False, screen=True) as live:
                 while True:
-                    live.update(
-                        Text(prefix + server_summary(report) + "\nCtrl+C to exit"), refresh=True
-                    )
+                    view = dashboard.status_panel(out, report, mascot=mascot)
+                    hint = Text("  Live · 3s · Ctrl+C to exit", style="dim")
+                    live.update(Group(view, hint), refresh=True)
                     time.sleep(3)
                     report = destination.status()
         except KeyboardInterrupt:
@@ -271,6 +277,18 @@ def server_setup(
         raise typer.Exit(1)
 
 
+@server_app.command("pair")
+def pair(alias: Annotated[str | None, typer.Argument()] = None, json_output: Json = False):
+    """Verify a trusted SSH alias and use this Mac mini by default."""
+    with errors(json_output):
+        result = remote.pair(alias)
+        emit(
+            result,
+            json_output,
+            f"Paired with {result['alias']} · {result['apps']} apps. Run minibox.",
+        )
+
+
 @server_app.command("discover")
 def server_discover(json_output: Json = False):
     """List Macs on your Tailscale account without opening SSH connections."""
@@ -281,13 +299,15 @@ def server_discover(json_output: Json = False):
 
 
 @server_app.command("list")
-def server_list(json_output: Json = False):
+def server_list(ctx: typer.Context, json_output: Json = False):
     """List saved SSH aliases and the active default."""
     with errors(json_output):
         default = remote.default_server()
         servers = {name: remote.ssh_alias(name) for name in remote.saved_servers()}
-        lines = [f"Default: {default or 'this Mac'}", *(f"{k}  {v}" for k, v in servers.items())]
-        emit({"default": default, "servers": servers}, json_output, "\n".join(lines))
+        if json_output:
+            typer.echo(json.dumps({"default": default, "servers": servers}))
+        else:
+            out.print(dashboard.servers_panel(out, servers, default, mascot=ctx.obj["mascot"]))
 
 
 @server_app.command("use")
@@ -496,6 +516,7 @@ def register(app: typer.Typer) -> None:
     app.command(hidden=True)(ssh)
     app.command(hidden=True)(doctor)
     app.command(hidden=True)(checkup)
+    from . import inventory
     from .checks import check
 
     app.command(
@@ -514,6 +535,7 @@ def register(app: typer.Typer) -> None:
         ssh
     )
 
+    inventory.register(app, server_app)
     app.add_typer(
         server_app,
         name="server",

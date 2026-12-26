@@ -18,17 +18,15 @@
    revisions. If missing, install on the mini from a trusted checkout using
    `uv tool install --python 3.13 .` in its root. If no host checkout exists,
    use the project source the user trusts. Never copy client state or keys.
-   For a new registration choose an unused name such as `home` and run
-   `minibox server add home ALIAS --json`. Verify with
-   `minibox server doctor --server home --json` and
-   `minibox status --server home --json`. Inspect `docker_error` and app states
-   even on exit 0. Repair a PATH issue as described below when setup is requested.
-5. For a single verified mini on a new client, use `minibox server use home`
-   when setting it up as the primary host. Preserve a different default unless
-   switching was requested. Verify `minibox server list --json`, `minibox --json`
-   and `minibox status --json` agree on the target. Explain that future deploys
-   and previews use it, `minibox --local status` bypasses it once and
-   `minibox server use --local` clears it. Report any unverified checks.
+5. For the usual single mini run `minibox server pair ALIAS --json` with
+   the trusted SSH alias. Omit ALIAS for one previously saved server. Preserve
+   any different default. If Docker fails over SSH, use the checks below.
+   Verify `minibox server list --json`, `minibox --json` and `minibox status --json`
+   agree. Inspect `docker_error` and app states even on exit 0. Explain that
+   future previews and deploys use the mini. Use `minibox --local status`
+   to bypass it once and `minibox server use --local` to clear it.
+   For existing services, use `minibox server inventory --json` to report
+   what is running. Leave registrations unchanged unless requested.
 
 ## Docker works in Terminal but fails over SSH
 

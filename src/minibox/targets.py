@@ -12,6 +12,7 @@ from . import (
     checklist,
     checkup,
     docker,
+    inventory,
     lima,
     linked,
     maintenance,
@@ -76,9 +77,32 @@ class Destination:
         capacity = docker.capacity() if self.alias is None else None
         return self.inventory(stats), capacity
 
+    def services(self) -> dict:
+        if self.alias is None:
+            return inventory.overview(server.observe_host(), inventory=True)
+        return dict(remote.call(self.alias, "server", "inventory"), server=self.name)
+
+    def inspect(self, name: str) -> dict:
+        if not re.fullmatch(NAME, name):
+            raise ValueError("Invalid app name.")
+        if self.alias is not None:
+            return dict(remote.call(self.alias, "inspect", "--", name), server=self.name)
+        host = server.observe_host(stats=True, probe=True)
+        report = inventory.overview(host)
+        for row, app in zip(report["apps"], host.engine.apps, strict=True):
+            if app.name == name:
+                return dict(
+                    row,
+                    container_status=app.container_status,
+                    health="healthy" if app.running else app.status,
+                    health_url=app.url if app.access in ("external", "local") else None,
+                    route_warnings=report["route_warnings"],
+                )
+        raise ValueError(f"No deployment named {name}.")
+
     def status(self) -> dict:
         if self.alias is None:
-            return server.observe_host(stats=True).overview(include_urls=True)
+            return inventory.overview(server.observe_host(stats=True))
         report = remote.call(self.alias, "server", "status")
         # Older hosts return resource summaries without URLs.
         if any("url" not in app for app in report["apps"]):

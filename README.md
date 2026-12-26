@@ -134,7 +134,7 @@ or, for native deployments, gateway logs. Each request classifies up to
 browser. Unrecognized lines appear as unclassified. Use `minibox logs NAME`
 in Terminal when you need the original messages.
 
-From a laptop, run `minibox ui --server home` after [setting up SSH](docs/remote.md).
+From a laptop, run `minibox ui` after [setting up SSH](docs/remote.md).
 The page stays on your laptop. Health checks and optional log summaries run
 on the selected Mac. The details view shows how to tunnel to local apps.
 
@@ -225,6 +225,26 @@ Exit codes are 0 for success, 1 for a failed operation or check, and 2 for
 command syntax errors. Check the report for advisory findings, incomplete
 setup tasks and pending DNS verification even when the command succeeds.
 
+## See what the mini hosts
+
+Pair once with `minibox server pair mini` using a [trusted SSH alias](docs/remote.md).
+Update both installations for discovery. Run these read-only commands from the laptop.
+
+```sh
+minibox server inventory
+minibox server routes
+minibox inspect notes
+```
+
+The inventory includes running Docker containers and unmatched routes. Minibox
+matches Tailscale Serve, Funnel and local Cloudflare tunnel rules to unique
+loopback ports. A configured hostname alone cannot verify reachability or
+an edge access policy. Restricted links show the domain without private paths.
+No registration or routing changes occur.
+
+Save `minibox server routes --json > routes.json` privately. Later run
+`minibox server routes --against routes.json` to see additions and removals.
+
 ## Already running Docker Compose?
 
 Keep the existing containers, writable volumes and routes. On the host,
@@ -240,9 +260,10 @@ minibox logs notes
 
 The service needs one running container with a single TCP port published
 on IPv4 loopback. Choose a safe GET path returning 2xx without credentials.
-The displayed URL is the health endpoint. `external` means Minibox does
-not manage or verify the audience. Strict monitoring with `--no-public`
-flags this uncertainty. Use Compose to update or stop the service.
+The registration keeps the host health endpoint for probes. Compose retains
+control. `external` in legacy JSON identifies a link. Use `managed_by`,
+`exposure` and `routes` in status for observed access.
+Use Compose to update or stop the service.
 `minibox server compose notes --remove --apply` only forgets the link.
 
 ## Choose who gets in
@@ -251,10 +272,10 @@ Want the timer on your laptop? Keep it local. [Set up SSH](docs/remote.md)
 and open a temporary tunnel to your saved Mac.
 
 ```sh
-minibox tunnel focus --server home --open
+minibox tunnel focus --open
 ```
 
-Press Ctrl+C to disconnect. For a shell on the Mac, run `minibox connect home`.
+Press Ctrl+C to disconnect. For a shell on the Mac, run `minibox connect`.
 
 To share with others, stop the app before changing `access` in `minibox.yaml`.
 Follow the [hosting guide](docs/hosting.md) and preview with
@@ -336,7 +357,7 @@ the saved checklist profile.
 <details>
 <summary><strong>Monitor apps, back up sources and test recovery</strong></summary>
 
-Run `minibox check --server home` to check a saved Mac using its setup profile
+Run `minibox check` to check a saved Mac using its setup profile
 (personal by default). Use `minibox check NAME` for one app or
 `minibox check --strict` for monitoring. Operational issues
 return a nonzero exit code. Settings marked for review are advisory.

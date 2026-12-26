@@ -28,9 +28,18 @@ function metric(title, percent, detail) {
 
 function safeUrl(app) {
   try {
+    if (app.route_drift) return null;
+    if (app.routes?.length) {
+      const route = app.routes.find((item) => !item.restricted);
+      if (!route) return null;
+      const link = new URL(route.url);
+      return link.protocol === "https:" && !link.username && !link.password &&
+        link.pathname === "/" && !link.search && !link.hash ? link : null;
+    }
+    if (app.access === "external") return null;
     const url = new URL(app.url);
     if (url.username || url.password) return null;
-    if (["local", "external"].includes(app.access)) {
+    if (app.access === "local") {
       if (server) return null;
       return url.protocol === "http:" && url.hostname === "127.0.0.1"
         ? url
@@ -51,7 +60,10 @@ function appRow(app, data) {
   identity.onclick = () => inspect(app, data);
   const name = node("b", app.name + " ›");
   const linked = app.access === "external";
-  name.append(node("span", linked ? "Compose · external" : app.access, "tag"));
+  const owner = linked ? "Compose" : "Minibox";
+  const exposure = app.exposure ?? (linked ? "unknown" : app.access);
+  const audience = exposure === "unknown" ? "Access unverified" : exposure;
+  name.append(node("span", owner + " · " + audience, "tag"));
   identity.append(node("span", app.name[0].toUpperCase(), "initial"), name);
   const ok = app.status === "running";
   const used = app.used_mb == null ? "—" : app.used_mb + " MiB";
@@ -67,13 +79,20 @@ function appRow(app, data) {
   );
   const url = safeUrl(app);
   if (ok && url) {
-    const link = node("a", linked ? "Health check ↗" : "Open app ↗");
+    const link = node("a", "Open app ↗");
     link.href = url.href;
     link.title = url.href;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.setAttribute("aria-label", link.textContent + " · " + app.name);
     row.append(link);
+  } else if (app.route_drift) {
+    row.append(node("small", "Check route", "host-only"));
+  } else if (app.routes?.some((route) => route.restricted)) {
+    const hint = node("small", "Restricted paths", "host-only");
+    const route = app.routes.find((item) => item.restricted);
+    hint.prepend(node("span", route.url.replace(/^https:\/\//, ""), "route-host"));
+    row.append(hint);
   } else if (server && ok && ["external", "local"].includes(app.access)) {
     row.append(node("small", linked ? "Host probe" : "Host only", "host-only"));
   }
@@ -378,7 +397,7 @@ const dialog = byId("inspector");
 const accessNotes = {
   local: "Loopback only. Open this app on the hosting Mac.",
   private: "Private via Tailscale. Verify access from an allowed device.",
-  public: "Public via Cloudflare. Check the URL from another network.",
+  public: "Public route. Check the URL from another network.",
   protected:
     "Cloudflare Access. Verify both signed-out denial and authorized access.",
   external:
@@ -422,7 +441,14 @@ function inspect(app, data) {
       : "Minibox · app and gateway",
   );
   if (server) fact("SSH server", server);
-  fact("Access", accessNotes[app.access]);
+  fact("Access", app.exposure === "unknown" ? "Audience unverified" :
+    accessNotes[app.exposure ?? app.access] ?? app.exposure);
+  for (const route of app.routes ?? []) {
+    fact(route.provider, route.url + " · " + route.access +
+      (route.restricted ? " · restricted paths" : "") + " · " + route.source);
+  }
+  if (app.route_drift) fact("Route change", "Expected private route missing or changed");
+  for (const warning of data.route_warnings ?? []) fact("Discovery", warning);
   if (server && app.access === "local")
     fact(
       "Open here",
@@ -436,7 +462,7 @@ function inspect(app, data) {
         " only. Use the existing Compose route for client access.",
     );
   const url = safeUrl(app);
-  if (url) fact(linked ? "Health URL" : "App URL", url.href);
+  if (url && !app.routes?.length) fact("App URL", url.href);
   fact("Memory", used + " · " + budget);
   fact(
     "Containers",

@@ -293,10 +293,19 @@ def list_apps(
 ):
     """Show deployments, container status and memory limits including gateways."""
     with errors(json_output):
-        rows, capacity = Destination(target).list_apps(stats)
+        destination = Destination(target)
         if json_output:
+            rows, _ = destination.list_apps(stats)
             typer.echo(json.dumps(rows))
             return
+        if lima.active.get():
+            rows, capacity = destination.list_apps(stats)
+        else:
+            report = destination.status()
+            rows = report["apps"]
+            capacity = report["docker_mb"] if not target else None
+            if report["docker_error"]:
+                err.print(report["docker_error"], style="yellow")
         if not rows:
             if target:
                 out.print(f"Server {target}")
@@ -312,13 +321,19 @@ def list_apps(
             padding=(0, 1),
         )
         for row in rows:
-            used = f"{row['used_mb']} / " if stats else ""
+            used = f"{row['used_mb']} / " if stats and row.get("used_mb") is not None else ""
+            links = [
+                r["url"] + (" (restricted paths)" if r["restricted"] else "")
+                for r in row.get("routes", [])
+            ]
+            if not links and row["access"] != "external" and not row.get("route_drift"):
+                links = [row["url"]]
             table.add_row(
                 row["name"],
                 row["status"],
-                row["access"],
+                row.get("exposure", row["access"]),
                 f"{used}{row['budget_mb']} MiB" if row["budget_mb"] else f"{used}uncapped",
-                row["url"],
+                "\n".join(links) or "—",
             )
         out.print(table)
         out.print(

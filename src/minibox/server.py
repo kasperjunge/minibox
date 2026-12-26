@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from uuid import UUID
 
-from . import docker, health, lima, runtime
+from . import docker, health, inventory, lima, runtime
 from .health import PMSET, POWER
 
 
@@ -94,6 +94,7 @@ def observe_docker(*, stats: bool = False, probe: bool = False) -> health.Docker
                 used_mb=row.get("used_mb"),
                 project=row.get("project"),
                 url=row.get("url"),
+                local_port=row.get("local_port"),
                 container_status=row.get("status", "unknown") if error is None else "unknown",
             )
         )
@@ -129,7 +130,7 @@ def observe_startup() -> health.Startup:
 
 
 def overview(stats: bool = False, *, probe: bool = False) -> dict:
-    return observe_host(stats=stats, probe=probe).overview()
+    return inventory.overview(observe_host(stats=stats, probe=probe), include_urls=False)
 
 
 def diagnose(personal: bool = False, *, probe: bool = False) -> dict:

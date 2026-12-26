@@ -1,5 +1,7 @@
 # minibox
 
+**Minibox is an agent-first CLI with a human-friendly interface for hosting and managing apps on a Mac mini.**
+
 - Use Python 3.13 and uv. Run `uv run pytest`, `uv run ruff check .` and
   `uv run ruff format --check .`. Keep tests offline by default.
 - Keep YAML flat and strict. Access defaults to loopback. Keep host paths,

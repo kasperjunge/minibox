@@ -127,6 +127,7 @@ def deployments(apps: list[dict], width: int) -> Table | Text:
     table.columns[-1].justify = "right"
     compact = Text()
     for row in apps:
+        access = row.get("exposure", row["access"])
         status = row["status"]
         color = {"running": "green", "degraded": "yellow"}.get(status, "dim")
         used = row["used_mb"]
@@ -138,29 +139,27 @@ def deployments(apps: list[dict], width: int) -> Table | Text:
                 compact.append("\n")
             compact.append(row["name"], style="bold")
             compact.append(f"  {status}\n", style=color)
-            compact.append(f"{row['access']} · {memory}")
+            compact.append(f"{access} · {memory}")
         else:
-            table.add_row(row["name"], Text(status, style=color), row["access"], memory)
+            table.add_row(row["name"], Text(status, style=color), access, memory)
     return compact or table
 
 
-def panel(out: Console, report: dict, *, mascot: bool) -> Panel:
+def mochi(info: Text, *, awake: bool, visible: bool) -> Text | Table:
+    if not visible:
+        return info
+    eyes = "• ᴥ •" if awake else "ᵕ ᴥ ᵕ"
+    portrait = Text(f"  ◖ ⚡ ◗\n ( {eyes} )\n ╰─ᵕ──ᵕ─╯", style="bold yellow")
+    header = Table.grid(padding=(0, 2))
+    header.add_column(no_wrap=True)
+    header.add_column()
+    header.add_row(portrait, info)
+    return header
+
+
+def host_header(report: dict, host: str, *, mascot: bool) -> Text | Table:
     apps = report["apps"]
     running = sum(row["status"] == "running" for row in apps)
-    width = min(out.width, 78)
-    header = Table.grid(padding=(0, 2))
-    if mascot and width >= 50:
-        eyes = "• ᴥ •" if apps else "ᵕ ᴥ ᵕ"
-        header.add_column()
-        portrait = Text(f"  ◖ ⚡ ◗\n ( {eyes} )\n ╰─ᵕ──ᵕ─╯", style="bold yellow")
-    else:
-        portrait = None
-    header.add_column()
-    host = " · ".join(filter(None, (report["model"], report["chip"]))) or (
-        "Remote host" if report.get("server") else "Local host"
-    )
-    if report.get("server"):
-        host = f"Server {report['server']} · {host}"
     info = Text(host, style="bold")
     info.append(f"\nUptime {uptime(report['uptime_seconds'])}", style="dim")
     if report["docker_error"]:
@@ -171,11 +170,18 @@ def panel(out: Console, report: dict, *, mascot: bool) -> Panel:
             f"\nDocker ready · {count}",
             style="green" if running == len(apps) else "yellow",
         )
-    if portrait:
-        header.add_row(portrait, info)
-    else:
-        header.add_row(info)
-    sections = [header]
+    return mochi(info, awake=bool(apps), visible=mascot)
+
+
+def panel(out: Console, report: dict, *, mascot: bool) -> Panel:
+    apps = report["apps"]
+    width = min(out.width, 78)
+    host = " · ".join(filter(None, (report["model"], report["chip"]))) or (
+        "Remote host" if report.get("server") else "Local host"
+    )
+    if report.get("server"):
+        host = f"Server {report['server']} · {host}"
+    sections = [host_header(report, host, mascot=mascot and width >= 50)]
     if apps:
         sections.extend([Text(""), deployments(apps, width), Text(""), resources(report, width)])
     action = report["next"]
@@ -212,3 +218,128 @@ def watch(out: Console, interval: int, *, mascot: bool, target: str | None = Non
                 time.sleep(max(0, interval - (time.monotonic() - start)))
     except KeyboardInterrupt:
         return
+
+
+def servers_panel(
+    out: Console, servers: dict[str, str], default: str | None, *, mascot: bool
+) -> Panel:
+    width = min(out.width, 68)
+    count = len(servers)
+    info = Text("Default  ", style="dim")
+    info.append(default or "this Mac", "bold green not dim")
+    info.append(f"\n{count} saved SSH server{'s' if count != 1 else ''}\n")
+    action = "minibox server use NAME" if count else "minibox server discover"
+    if default:
+        action = "minibox connect"
+    info.append(action, "cyan not dim")
+    sections = [mochi(info, awake=bool(count), visible=mascot and width >= 46)]
+    if servers:
+        sections.append(Text(""))
+        for name, alias in servers.items():
+            active = name == default
+            row = Text("★ " if active else "○ ", "bold yellow" if active else "dim")
+            row.append(name, "bold default not dim")
+            row.append("  →  " if row.cell_len + len(alias) + 5 <= width - 6 else "\n  ↳ ", "dim")
+            row.append(alias, "cyan not bold not dim")
+            sections.append(row)
+    return Panel(
+        Group(*sections),
+        title=" minibox · servers ",
+        title_align="left",
+        border_style="cyan",
+        width=width,
+        padding=(1, 2),
+    )
+
+
+def status_app(row: dict, width: int) -> Group:
+    state = row["status"]
+    color = {"running": "green", "degraded": "yellow", "unknown": "yellow"}.get(state, "red")
+    line = Text()
+    line.append("● ", color)
+    line.append(row["name"], "bold")
+    line.append(f"  {state}", color)
+    access = row.get("exposure", row["access"])
+    if access == "unknown":
+        access = "unverified"
+    line.append(f"  {access}", "magenta" if access == "public" else "cyan")
+    used, limit = row["used_mb"], row["budget_mb"]
+    amount = "—" if used is None else str(used)
+    memory = f"{amount} / {limit} MiB" if limit else f"{amount} MiB · uncapped"
+    gap = width - line.cell_len - len(memory)
+    line.append(" " * gap if gap >= 2 else "\n  ")
+    line.append(memory, "dim")
+    details = []
+    for route in row.get("routes", []):
+        detail = Text("  ╰─ ", "dim")
+        detail.append(route["url"], "cyan not dim")
+        detail.append(" · " + route["provider"])
+        if route["restricted"]:
+            detail.append(" · restricted paths", "yellow not dim")
+        details.append(detail)
+    if row.get("route_drift"):
+        details.append(Text("  ╰─ Check private route", "yellow"))
+    elif not details and row["access"] == "external":
+        details.append(Text(f"  ╰─ No matched route · minibox inspect {row['name']}", "dim"))
+    elif not details and row.get("url"):
+        details.append(Text("  ╰─ " + row["url"], "cyan"))
+    if row.get("managed_by"):
+        owner = "Compose" if row["managed_by"] == "compose" else "Minibox"
+        if details and details[-1].cell_len + len(owner) + 3 <= width:
+            details[-1].append(" · " + owner, "dim")
+        else:
+            details.append(Text("     Managed by " + owner, "dim"))
+    return Group(line, *details)
+
+
+def status_panel(out: Console, report: dict, *, mascot: bool) -> Panel:
+    width = min(out.width, 84)
+    inner = width - 6
+    target = report.get("server")
+    host = f"Server {target}" if target else "This Mac"
+    header = host_header(report, host, mascot=mascot and width >= 46)
+    ram = report["memory_mb"]
+    load = report["load_1m"]
+    hardware = Text("Load ", "dim")
+    hardware.append(str(load if load is not None else "—"), "bold not dim")
+    hardware.append(" (1m)  ·  RAM ")
+    hardware.append(f"{ram / 1024:g} GiB" if ram else "—", "bold not dim")
+    free, total = report["disk_free_gib"], report["disk_total_gib"]
+    disk = Text("Disk  ")
+    space = f"{free:g} / {total:g} GiB free"
+    size = min(20, inner - len(space) - 19)
+    if total and size >= 5:
+        used = 1 - free / total
+        filled = round(size * used)
+        disk.append("█" * filled, "yellow" if free < 5 else "cyan")
+        disk.append("░" * (size - filled) + "  ", "dim")
+        disk.append(f"{used:.0%} used  ", "bold")
+    disk.append(space)
+    docker = Text(f"Docker VM {report['docker_mb'] or '—'} MiB", "dim")
+    limits = f"Limits {report['limits_mb']} MiB"
+    docker.append("  ·  " if docker.cell_len + len(limits) + 5 <= inner else "\n")
+    docker.append(limits)
+    sections = [header, Text(""), hardware, disk, docker]
+    if report["docker_error"]:
+        sections.append(Text(report["docker_error"], "yellow"))
+    if report["apps"]:
+        sections.append(Text(""))
+    for row in report["apps"]:
+        sections.append(status_app(row, inner))
+    if target and any(
+        row["access"] == "local"
+        and not row.get("routes")
+        and (row.get("url") or "").startswith("http://127.0.0.1:")
+        for row in report["apps"]
+    ):
+        sections.extend([Text(""), Text(f"127.0.0.1 URLs open on {target}.", "dim")])
+    for warning in report.get("route_warnings", []):
+        sections.append(Text(warning, "yellow"))
+    return Panel(
+        Group(*sections),
+        title=" minibox · status ",
+        title_align="left",
+        border_style="cyan",
+        width=width,
+        padding=(1, 2),
+    )

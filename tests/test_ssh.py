@@ -81,3 +81,17 @@ def test_interactive_shell_uses_existing_ssh_policy(launch):
         "-oRemoteCommand=none",
         "-oControlPath=none",
     } <= set(args)
+
+
+def test_pair_verifies_before_saving(launch, monkeypatch):
+    call = Mock(return_value={"apps": [], "docker_error": "offline"})
+    monkeypatch.setattr(remote, "call", call)
+    args = ["server", "pair", "mini", "--json"]
+    assert runner.invoke(app, args).exit_code == 1
+    assert remote.saved_servers() == []
+    call.return_value["docker_error"] = None
+    assert json.loads(runner.invoke(app, args).stdout)["default"] == "home"
+    assert remote.default_server() == "home"
+    assert runner.invoke(app, ["server", "pair"]).exit_code == 0
+    assert runner.invoke(app, ["server", "pair", "another"]).exit_code == 1
+    assert remote.ssh_alias("home") == "mini"

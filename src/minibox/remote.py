@@ -17,10 +17,35 @@ def target(name: str) -> Path:
     return runtime.ROOT / "servers" / name
 
 
-def add(name: str, alias: str) -> dict:
-    folder = target(name)
+def validate_alias(alias: str):
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}", alias):
         raise ValueError("Use a host alias from your SSH configuration.")
+
+
+def pair(alias: str | None) -> dict:
+    """Verify one trusted SSH destination before selecting it for future commands."""
+    saved = saved_servers()
+    if alias is None:
+        if len(saved) != 1:
+            raise ValueError("Provide the SSH alias of your Mac mini.")
+        alias = ssh_alias(saved[0])
+    validate_alias(alias)
+    name = next((key for key in saved if ssh_alias(key) == alias), "home")
+    if (name in saved and ssh_alias(name) != alias) or default_server() not in (None, name):
+        raise ValueError("Another Mac is configured. Check minibox server list before switching.")
+    report = call(alias, "server", "status")
+    if not isinstance(report.get("apps"), list) or "docker_error" not in report:
+        raise RuntimeError("The host did not return Minibox status.")
+    if report["docker_error"]:
+        raise RuntimeError("Docker unavailable over SSH. Check Docker Desktop and the host PATH.")
+    add(name, alias)
+    use(name)
+    return {"default": name, "alias": alias, "apps": len(report["apps"])}
+
+
+def add(name: str, alias: str) -> dict:
+    folder = target(name)
+    validate_alias(alias)
     with runtime.lock():
         folder.mkdir(parents=True, mode=0o700, exist_ok=True)
         file = folder / "target.json"

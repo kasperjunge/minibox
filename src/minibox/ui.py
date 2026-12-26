@@ -10,7 +10,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 
-from . import activity, checklist, checkup, dashboard, maintenance, runtime, server
+from . import activity, checklist, checkup, dashboard, inventory, maintenance, runtime, server
 from .config import NAME
 from .targets import Destination
 
@@ -38,7 +38,7 @@ def snapshot() -> dict:
     except (OSError, RuntimeError, ValueError, KeyError, TypeError):
         # Unreadable manual evidence shouldn't hide live app health.
         setup = None
-    report = host.overview(include_urls=True)
+    report = inventory.overview(host)
     for row, app in zip(report["apps"], host.engine.apps, strict=True):
         row["container_status"] = app.container_status
     # Docker failures may contain raw subprocess output. Send only the evaluated issue.

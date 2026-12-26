@@ -20,43 +20,38 @@ and check that tailnet grants allow SSH from the laptop.
    `ssh mini`, verify the host fingerprint on the Mac before trusting it and load
    the key into your agent. Minibox requires a trusted host and batch login.
 
-From the laptop, register the alias and check the connection.
+## Pair once
+
+On the laptop, pair the trusted SSH alias. This checks Docker and Minibox,
+then makes the mini the default for dashboards, deploy previews and deploys.
 
 ```sh
-minibox server add home mini
-minibox server doctor --server home
-minibox status --server home
+minibox server pair mini
+minibox
+minibox status
+minibox connect
 ```
 
-## Choose a default
+With a single saved alias, `minibox server pair` is enough. Pairing never
+changes an existing destination to another Mac. Use `minibox --local status`
+to check the laptop or `minibox server use --local` to clear the default.
+SSH sessions ignore the saved default. Run host-only commands such as
+`stop` and `server compose` after connecting. Type `exit` to return.
 
-After verifying the host, run `minibox server use home`. Check with
-`minibox server list` and `minibox`. The dashboard and commands supporting
-`--server`, including deploy previews and deploys, now use home.
-Registration alone leaves the default unchanged.
-
-- Override with `minibox status --server NAME` or `minibox --local status`.
-- Clear the default with `minibox server use --local`.
-- SSH sessions ignore the saved default. For host-only actions such as
-  `stop`, `watch` and `server compose`, connect to the host first.
-  Use `minibox tunnel NAME --open` for a remote loopback app.
-
-Run `minibox connect home` or `minibox connect --server home` in a terminal.
-With one saved server, `minibox connect` is enough. Type `exit` to return.
 The shell uses the same trusted host and key as deployments with agent,
-X11 and port forwarding disabled. Use `minibox connect home --dry-run`
+X11 and port forwarding disabled. Use `minibox connect --dry-run`
 to inspect the destination without connecting. Add `--json` for scripts.
 
 ## Dashboard over SSH
 
-Run `minibox ui --server home` on your laptop. Use `--no-open` to print the
+Run `minibox ui` on your laptop. Use `--no-open` to print the
 temporary local URL, or `--json` to fetch one report without starting a
 web server. Press Ctrl+C to stop. No dashboard listener is added to the Mac.
 
 Each refresh calls the remote CLI over SSH. With `--logs`, selecting a log
 source requests a summary generated on the Mac. Raw logs stay there.
 On connection failure the dashboard marks the last sample stale and retries.
-Check `minibox ui --server home --json` for terminal diagnostics.
+Check `minibox ui --json` for terminal diagnostics.
 
 The Mac's loopback URLs are omitted. Use the tunnel command in the details
 of a local app. Linked Compose services keep their existing routes. Shared
@@ -67,11 +62,11 @@ links open from the laptop and still depend on its network and identity.
 From an app directory, preview and deploy to the same target.
 
 ```sh
-minibox deploy --server home --dry-run --json
-minibox deploy --server home
-minibox status --server home
-minibox logs hello --server home
-minibox check hello --manual --server home
+minibox deploy --dry-run --json
+minibox deploy
+minibox status
+minibox logs hello
+minibox check hello --manual
 ```
 
 Even a preview sends the validated manifest and static files over SSH. Static
@@ -88,8 +83,8 @@ both machines before deploying if engine verification is unavailable.
 ## Open a local app on your laptop
 
 ```sh
-minibox tunnel hello --server home --dry-run
-minibox tunnel hello --server home --open
+minibox tunnel hello --dry-run
+minibox tunnel hello --open
 ```
 
 The preview checks the remote inventory. The second command opens the app
@@ -97,7 +92,7 @@ after an HTTP check. Keep it running and press Ctrl+C to disconnect. Omit
 `--open` to print the URL only. Use `--port 9090` for a fixed laptop port.
 With `--json`, read the ready line and keep the process alive.
 
-For a before-login deployment use `minibox headless tunnel hello --server home`.
+For a before-login deployment use `minibox headless tunnel hello`.
 The SSH server must allow local forwarding. Other processes on your laptop
 can reach the forwarded port. The app's access settings stay unchanged.
 

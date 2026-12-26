@@ -112,6 +112,7 @@ def test_public_command_discovery(report):
         "status",
         "check",
         "connect",
+        "inspect",
         "backup",
         "server",
     ]
@@ -181,3 +182,56 @@ def test_dashboard_on_selected_mac(report, monkeypatch):
     assert "Server home" not in runner.invoke(app, ["--local"]).output
     monkeypatch.setenv("SSH_CONNECTION", "present")
     assert "Server home" not in runner.invoke(app, []).output
+
+
+def test_saved_servers_panel(monkeypatch):
+    from minibox import remote
+
+    monkeypatch.setenv("COLUMNS", "56")
+    args = ["server", "list"]
+    empty = runner.invoke(app, args).output
+    assert "ᵕ ᴥ ᵕ" in empty and "minibox server discover" in empty
+    remote.add("home", "mini")
+    remote.add("work", "other")
+    remote.use("home")
+    output = runner.invoke(app, args).output
+    for value in ("• ᴥ •", "★ home", "○ work", "mini", "other", "minibox connect"):
+        assert value in output
+    assert "ᴥ" not in runner.invoke(app, ["--no-mascot", *args]).output
+
+
+@pytest.mark.parametrize("width", [38, 56, 90])
+def test_status_layout(report, monkeypatch, width):
+    from minibox.targets import Destination
+
+    monkeypatch.setenv("COLUMNS", str(width))
+    report.update(server="home", load_1m=2, docker_mb=2048, limits_mb=256)
+    report["apps"][0]["url"] = "http://127.0.0.1:8080"
+    report["apps"].append(
+        {
+            "name": "notes",
+            "status": "degraded",
+            "access": "external",
+            "used_mb": 10,
+            "budget_mb": None,
+        }
+    )
+    monkeypatch.setattr(Destination, "status", lambda self: report)
+    result = runner.invoke(app, ["status", "--watch"], catch_exceptions=False)
+    assert result.exit_code == 0
+    assert ("• ᴥ •" in result.output) == (width >= 46)
+    for value in (
+        "Server home",
+        "1/2 running",
+        "degraded",
+        "48 / 256 MiB",
+        "uncapped",
+        "http://127.0.0.1:8080",
+        "127.0.0.1 URLs open on home.",
+    ):
+        assert value in result.output
+    assert "ᴥ" not in runner.invoke(app, ["--no-mascot", "status"]).output
+    assert json.loads(runner.invoke(app, ["status", "--json"]).output) == report
+    report.update(apps=[], docker_error="Check Desktop", memory_mb=None, docker_mb=None)
+    offline = runner.invoke(app, ["status"]).output
+    assert "Docker unavailable" in offline and "Check Desktop" in offline
