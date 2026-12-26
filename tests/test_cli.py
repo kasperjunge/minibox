@@ -349,6 +349,28 @@ def test_monitor_disk_and_docker_failure(monkeypatch):
     assert cli("server", "monitor", fail=True)["issues"] == ["Low disk space", "offline"]
 
 
+def test_remote_reboot_evidence(ssh, monkeypatch):
+    from uuid import uuid4
+
+    from minibox import server
+
+    cli("init", "hello")
+    row = cli("deploy", "--server", "home")
+    docker.run.side_effect = None
+    docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
+    args = ("server", "test", "hello", "--server", "home")
+    monkeypatch.setattr(server, "read", Mock(return_value=str(uuid4())))
+    assert "--begin-reboot" in cli(*args, "--pass", "reboot", fail=True)["error"]
+    result = cli(*args, "--begin-reboot")
+    assert result["reboot_pending"] and "boot" not in result
+    assert "not restarted" in cli(*args, "--pass", "reboot", fail=True)["error"]
+    server.read.return_value = str(uuid4())
+    assert cli(*args, "--pass", "reboot")["passed"] == ["reboot"]
+    assert not cli(*args)["reboot_pending"]
+    assert not cli(*args, "--begin-reboot")["passed"]
+    assert not cli(*args, "--reset")["reboot_pending"]
+
+
 def test_legacy_manifest():
     legacy = Path("homedeploy.yaml")
     cli("init", "legacy")

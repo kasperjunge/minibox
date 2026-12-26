@@ -60,7 +60,8 @@ the Mac and shared routes from another device after restart.
 ## Maintain and recover
 
 Run `minibox server monitor` for one health check and `minibox server audit`
-for a read-only access review. See [maintenance](docs/maintenance.md) for
+for a read-only access review. Preview periodic checks with
+`minibox server schedule install`. See [maintenance](docs/maintenance.md) for
 heartbeat alerts, source backups, rollback and staging cleanup.
 
 ## Share an app

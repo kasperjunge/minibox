@@ -47,6 +47,7 @@ Loopback URLs open on the Mac. For private or domain access, follow
 `server test` checks container state and probes the local gateway for running
 local and private apps. Follow its manual steps on the appropriate devices.
 After each success, repeat the command with e.g. `--pass headless`.
-Use `--reset` to clear results. Progress belongs to the deployed version on
+For reboot, first use `--begin-reboot` and only use `--pass reboot` after
+the Mac restarts. Use `--reset` to clear results. Progress belongs to the deployed version on
 the Mac. The command never restarts Docker or macOS. Schedule those tests
 when downtime is acceptable and someone can unlock the Mac.

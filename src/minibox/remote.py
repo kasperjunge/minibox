@@ -7,8 +7,9 @@ import shlex
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import UUID
 
-from . import docker, runtime
+from . import docker, runtime, server
 from .config import NAME, App, load, mount
 
 LIMIT = 24 * 1024 * 1024
@@ -140,7 +141,7 @@ def receive(payload: bytes, **options) -> dict:
         return runtime.deploy(manifest, remote=True, **options)
 
 
-def acceptance(name: str, passed: str | None, reset: bool) -> dict:
+def acceptance(name: str, passed: str | None, reset: bool, begin_reboot: bool = False) -> dict:
     docker.capacity()
     row = next((r for r in runtime.listing() if r["name"] == name), None)
     if not row:
@@ -153,7 +154,7 @@ def acceptance(name: str, passed: str | None, reset: bool) -> dict:
     steps = {
         "headless": "Check the app with the display asleep.",
         "docker": "After a planned Docker restart, verify the app responds.",
-        "reboot": "After a planned reboot, check the app and note any login required.",
+        "reboot": "Use --begin-reboot before restarting, then check the app and record success.",
     }
     if row["access"] == "private":
         steps["private"] = "Open from an allowed tailnet device and verify denial off-tailnet."
@@ -162,7 +163,9 @@ def acceptance(name: str, passed: str | None, reset: bool) -> dict:
         steps["authorized"] = "Sign in as an allowed viewer and verify the app loads."
     elif row["access"] == "public":
         steps["public"] = "Verify anonymous access from outside the home network."
-    if passed is not None and (passed not in steps or row["status"] != "running"):
+    if (passed is not None and passed not in steps) or (
+        (passed is not None or begin_reboot) and row["status"] != "running"
+    ):
         raise ValueError("Choose a listed check on a running deployment.")
     with runtime.lock():
         if runtime.state(name)["project"] != row["project"]:
@@ -173,8 +176,24 @@ def acceptance(name: str, passed: str | None, reset: bool) -> dict:
             previous = json.loads(file.read_text())
             if previous["project"] == row["project"]:
                 progress = previous
+        if begin_reboot or passed == "reboot":
+            try:
+                session = str(UUID(server.read("/usr/sbin/sysctl", "-n", "kern.bootsessionuuid")))
+            except ValueError as exc:
+                raise RuntimeError("Cannot verify the Mac boot session.") from exc
+            if begin_reboot:
+                progress["boot"] = session
+                if "reboot" in progress["passed"]:
+                    progress["passed"].remove("reboot")
+            elif not progress.get("boot"):
+                raise ValueError("Use --begin-reboot before restarting the Mac.")
+            elif progress["boot"] == session:
+                raise ValueError("The Mac has not restarted since --begin-reboot.")
+            else:
+                del progress["boot"]
         if passed is not None and passed not in progress["passed"]:
             progress["passed"].append(passed)
-        if passed is not None or reset:
+        if passed is not None or reset or begin_reboot:
             runtime.write(file, progress)
+    progress["reboot_pending"] = progress.pop("boot", None) is not None
     return {**progress, "http": http, "steps": steps, "url": row["url"], "status": row["status"]}

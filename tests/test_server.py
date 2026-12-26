@@ -120,3 +120,74 @@ def test_audit(monkeypatch, tmp_path):
     assert result["remote_login"] == "disabled"
     assert result["permission_warnings"] == 1
     assert tmp_path.stat().st_mode & 0o777 == 0o755
+
+
+@pytest.fixture
+def agent(monkeypatch):
+    from minibox import schedule
+
+    monkeypatch.setattr(schedule.os, "getuid", lambda: 501)
+    monkeypatch.setattr(schedule, "launch", Mock(return_value=False))
+    return schedule
+
+
+def test_schedule_lifecycle(agent, tmp_path, monkeypatch):
+    import plistlib
+
+    args = ("schedule", "install", "--require", "demo", "--no-public")
+    assert cli(*args)["status"] == "would install"
+    assert not agent.settings().exists()
+    assert cli(*args, "--apply")["status"] == "installed"
+    file = next(tmp_path.rglob("*.plist"))
+    job = plistlib.loads(file.read_bytes())
+    assert job["StartInterval"] == 300
+    assert job["ProgramArguments"][-1] == "minibox.schedule"
+    agent.launch.return_value = True
+    assert cli(*args, "--apply")["status"] == "already loaded"
+    assert cli("schedule")["stale"]
+    assert "Remove" in cli("schedule", "install", "--apply", fail=True)["error"]
+    monitor = Mock(return_value={"issues": []})
+    monkeypatch.setattr(agent.maintenance, "monitor", monitor)
+    assert agent.sample() == 0
+    monitor.assert_called_once_with(5, True, False, ["demo"])
+    assert not cli("schedule")["stale"]
+    assert cli("schedule", "remove")["status"] == "would remove"
+    assert file.exists()
+    assert cli("schedule", "remove", "--apply")["status"] == "removed"
+    assert not file.exists() and not agent.settings().exists()
+
+
+def test_schedule_conflict_and_failed_install(agent, tmp_path):
+    agent.launch.side_effect = [False, RuntimeError("bootstrap failed"), False]
+    args = ("schedule", "install", "--apply")
+    assert "bootstrap" in cli(*args, fail=True)["error"]
+    assert not agent.settings().exists()
+    assert not list(tmp_path.rglob("*.plist"))
+    agent.launch.side_effect = None
+    cli(*args)
+    file = next(tmp_path.rglob("*.plist"))
+    file.write_text("changed")
+    assert "modified" in cli("schedule", "remove", "--apply", fail=True)["error"]
+    assert file.read_text() == "changed"
+
+
+def test_schedule_heartbeat(agent, monkeypatch, tmp_path):
+    monkeypatch.setattr(agent.os, "getuid", lambda: tmp_path.stat().st_uid or 501)
+    file = tmp_path / "heartbeat-url"
+    file.write_text("https://example.invalid/check")
+    file.chmod(0o644)
+    args = ("schedule", "install", "--apply", "--heartbeat")
+    assert "private" in cli(*args, fail=True)["error"]
+    monkeypatch.setattr(agent, "heartbeat_url", lambda: file.read_text())
+    cli(*args)
+    assert "example.invalid" not in agent.settings().read_text()
+    assert b"example.invalid" not in next(tmp_path.rglob("*.plist")).read_bytes()
+    ping = Mock()
+    monkeypatch.setattr(agent.maintenance, "ping", ping)
+    monkeypatch.setattr(
+        agent.maintenance, "monitor", Mock(side_effect=[{"issues": ["offline"]}, {"issues": []}])
+    )
+    assert agent.sample() == 1
+    ping.assert_not_called()
+    assert agent.sample() == 0
+    ping.assert_called_once_with(file.read_text())

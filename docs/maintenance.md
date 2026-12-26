@@ -14,11 +14,28 @@ It checks managed containers, loopback HTTP or tunnel readiness, and free space
 on the home volume. Exposure reflects declared access. Use `server test` for
 live checks from outside the Mac.
 
-For alerts, configure an external service to notify you after missed pings.
-Give your scheduler the private HTTPS URL in `MINIBOX_HEARTBEAT_URL` and
-run monitor with `--heartbeat` every five minutes. Allow time for retries.
-Only successful checks send a GET without a payload. Test alerts by pausing
-the schedule. Minibox installs no background service.
+## Scheduled checks
+
+```sh
+minibox server schedule install --minutes 5 --require hello
+minibox server schedule install --minutes 5 --require hello --apply
+minibox server schedule status --json
+minibox server schedule remove --apply
+```
+
+Install and remove preview by default. The Mac user LaunchAgent runs on load
+and at intervals while signed in. Keep the installation in place. Remove
+and reinstall to change settings or Python environments. Status shows the
+last sample and flags a missing result or one older than two intervals.
+
+For alerts, configure a service to notify you after missed pings. Put its
+private HTTPS URL in `~/.minibox/heartbeat-url` owned by your login user
+with permissions 600. Include `--heartbeat` when previewing and installing.
+Successful checks send a GET without a payload. Removal leaves the URL file
+intact. For a one-off `server monitor --heartbeat`, use the environment
+variable `MINIBOX_HEARTBEAT_URL` instead.
+
+## Access review
 
 Audit checks firewall and Remote Login status where readable, plus ownership
 and permissions of the state directory and Cloudflare credentials. Check unknown
@@ -52,4 +69,8 @@ Add `--apply` to remove only its pending Compose project and staged files.
 require an unlock before the host is available. [Docker Desktop startup](https://docs.docker.com/desktop/settings-and-maintenance/settings/)
 depends on sign-in. A boot-time runtime would still need access to encrypted
 storage. Keep encryption enabled and arrange for someone to unlock and sign in
-during maintenance. Verify recovery with `minibox server test hello`.
+during maintenance. Before a planned restart, run
+`minibox server test hello --begin-reboot`. Afterward, verify reachability
+and run `minibox server test hello --pass reboot`. The check requires a
+different boot session and the same deployment. It cannot determine whether
+someone signed in manually.

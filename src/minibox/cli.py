@@ -4,7 +4,7 @@ import json
 import re
 import shutil
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Annotated
 
@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
 
-from . import docker, maintenance, recovery, remote, runtime, server
+from . import docker, maintenance, recovery, remote, runtime, schedule, server
 from .config import App
 
 app = typer.Typer(
@@ -402,6 +402,10 @@ def server_test(
     passed: Annotated[
         str | None, typer.Option("--pass", help="Record a successful manual check.")
     ] = None,
+    begin_reboot: Annotated[
+        bool,
+        typer.Option("--begin-reboot", help="Record the current boot session without restarting."),
+    ] = False,
     reset: Annotated[
         bool, typer.Option("--reset", help="Clear manual results for this app.")
     ] = False,
@@ -409,19 +413,23 @@ def server_test(
 ):
     """Resume manual acceptance checks for a running deployment."""
     with errors(json_output):
-        if reset and passed is not None:
-            raise ValueError("Choose either --reset or --pass.")
+        if sum((reset, passed is not None, begin_reboot)) > 1:
+            raise ValueError("Choose one of --reset, --begin-reboot or --pass.")
         if target is not None:
             flags = ["--reset"] if reset else []
+            if begin_reboot:
+                flags.append("--begin-reboot")
             if passed is not None:
                 flags.append(f"--pass={passed}")
             report = remote.call(target, "server", "test", *flags, "--", name)
         else:
-            report = remote.acceptance(name, passed, reset)
+            report = remote.acceptance(name, passed, reset, begin_reboot)
         lines = [
             f"{name} · {report['status']} · {report['url']}",
             f"Loopback HTTP: {report['http']} · manual checks",
         ]
+        if report.get("reboot_pending"):
+            lines.append("Boot session saved. After reboot, verify the app and use --pass reboot.")
         for step, instruction in report["steps"].items():
             mark = "x" if step in report["passed"] else " "
             lines.append(f"[{mark}] {step}  {instruction}")
@@ -512,3 +520,35 @@ def rollback(
             name, file, apply, data=data, share=share, publish=publish, protect=protect
         )
         emit(row, json_output, f"{name}  {row['status']}  {row['access']}  {row['url']}")
+
+
+@server_app.command("schedule")
+def server_schedule(
+    action: str = typer.Argument("status", help="status, install or remove"),
+    minutes: Annotated[int, typer.Option(min=1, max=1440)] = 5,
+    required: Annotated[list[str] | None, typer.Option("--require")] = None,
+    min_free: Annotated[int, typer.Option("--min-free-gib", min=0)] = 5,
+    no_public: Annotated[bool, typer.Option("--no-public")] = False,
+    heartbeat: Annotated[bool, typer.Option("--heartbeat")] = False,
+    apply: Apply = False,
+    json_output: Json = False,
+):
+    """Preview or manage a login-session monitor. Use --apply to install or remove."""
+    with errors(json_output):
+        with runtime.lock() if apply else nullcontext():
+            report = schedule.manage(
+                action, apply, minutes, required or [], min_free, no_public, heartbeat
+            )
+        lines = [report["status"]]
+        if settings := report.get("settings"):
+            lines.append(
+                f"Every {settings['minutes']} min · minimum {settings['min_free']} GiB free · heartbeat {settings['heartbeat']}"
+            )
+            lines.append(
+                f"Required apps: {', '.join(settings['required']) or 'none'} · forbid public: {settings['no_public']}"
+            )
+        if report.get("stale"):
+            lines.append("No recent sample.")
+        if last := report.get("last"):
+            lines.extend(last["issues"] or ["Last checks passed."])
+        emit(report, json_output, "\n".join(lines))

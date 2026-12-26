@@ -26,14 +26,29 @@ def test_site(tmp_path, monkeypatch):
         assert result.exit_code == 0, result.output
         return json.loads(result.stdout)
 
+    def page(row):
+        client = HTTPConnection("127.0.0.1", row["local_port"], timeout=5)
+        try:
+            client.request("GET", "/")
+            return client.getresponse().read()
+        finally:
+            client.close()
+
     run("init", name)
+    run("backup", "original.backup")
     try:
+        assert run("deploy", "--dry-run")["access"] == "local"
         row = run("deploy")
         assert run("list")[0]["status"] == "running"
-        client = HTTPConnection("127.0.0.1", row["local_port"], timeout=5)
-        client.request("GET", "/")
-        assert name.encode() in client.getresponse().read()
-        client.close()
+        assert name.encode() in page(row)
+        (site / "public/index.html").write_text("replacement")
+        assert run("deploy", "--dry-run")["access"] == "local"
+        assert page(run("deploy")) == b"replacement"
+        assert run("deploy", "--dry-run")["access"] == "local"
+        assert run("rollback", name, "original.backup")["status"] == "planned"
+        restored = run("rollback", name, "original.backup", "--apply")
+        assert name.encode() in page(restored)
+        assert not run("server", "monitor", "--require", name, "--min-free-gib", "0")["issues"]
     finally:
         if runtime.states():
             run("stop", name)

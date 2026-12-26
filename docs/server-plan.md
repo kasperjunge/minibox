@@ -29,5 +29,13 @@ after a restart. Track implementation here. Live validation is a separate milest
 - [x] Review firewall, SSH, credentials, update timing and dedicated accounts.
 - [x] Support source backup, restore, rollback and cleanup of interrupted staging projects.
 - [x] Document [startup dependencies and recovery limits](maintenance.md).
-- [ ] Verify missed-heartbeat alerts and rollback on a disposable deployment.
+
+## 4. Schedule monitoring and verify recovery
+
+- [x] Preview, install, inspect and remove a user LaunchAgent with opt-in heartbeats.
+- [x] Check that the boot session changed before accepting a new reboot result.
+- [x] Test scheduling, heartbeat suppression and simulated reboot over SSH offline.
+- [x] Validate the generated plist and preview on macOS.
+- [x] Verify HTTP content after replacement and rollback on a disposable local site.
+- [ ] Verify scheduled checks across login and missed-heartbeat alerts on a test Mac.
 - [ ] Evaluate a boot-time container runtime on an encrypted test Mac.

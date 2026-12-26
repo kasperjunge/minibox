@@ -10,10 +10,11 @@ from urllib.parse import urlsplit
 from . import docker, runtime, server
 
 
-def ping():
+def ping(endpoint: str | None = None):
     try:
         url = urlsplit(
-            os.environ.get("MINIBOX_HEARTBEAT_URL")
+            endpoint
+            or os.environ.get("MINIBOX_HEARTBEAT_URL")
             or os.environ.get("HOMEDEPLOY_HEARTBEAT_URL", "")
         )
         if url.scheme != "https" or not url.hostname or url.username is not None or url.fragment:
