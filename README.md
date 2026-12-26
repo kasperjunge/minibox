@@ -1,18 +1,86 @@
 <p align="center">
-  <img src="docs/assets/mochi.png" width="160" alt="Mochi the hamster peeking out of a Mac mini">
+  <img src="docs/assets/mochi-deploy.gif" width="192" alt="Mochi the hamster running in a wheel on top of a Mac mini">
 </p>
 
 <h1 align="center">minibox</h1>
-<p align="center"><strong>Your own little cloud.</strong></p>
+<p align="center">
+  <strong>Your own little cloud.</strong><br>
+  Deploy websites and Docker apps to your Mac mini from the terminal.
+</p>
 
-Host websites and apps on your Mac mini with Docker Compose. Apps stay on
-loopback by default. Share with your tailnet through Tailscale Serve or use
-Cloudflare Tunnel for a domain with optional Cloudflare Access login.
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#dashboard">Dashboard</a> ·
+  <a href="#choose-who-gets-in">Sharing</a> ·
+  <a href="docs/remote.md">Remote deploys</a> ·
+  <a href="docs/maintenance.md">Recovery</a>
+</p>
 
-## Check on your Mac
+**Close your laptop. Your apps keep running on the Mac mini.**
 
-Run `minibox` for a snapshot of this Mac and its apps. Mochi sleeps when
-there are no deployments.
+Host a personal dashboard, share a prototype with your team, or check a
+[TensorBoard run](examples/tensorboard) from the couch. Give minibox a
+folder of static files or a Docker image. It handles Docker Compose,
+resource limits and health checks. **Only the Mac can reach a new app** until you share it.
+
+## Quickstart
+
+Start [Docker Desktop](https://www.docker.com/products/docker-desktop/) on
+your Mac mini and install [uv](https://docs.astral.sh/uv/). From the repository root, run
+
+```sh
+uv tool install --python 3.13 .
+minibox doctor
+cd ..
+```
+
+Deploy a 25-minute focus timer from a built-in template.
+
+```sh
+mkdir focus && cd focus
+minibox init --template focus
+minibox deploy --dry-run --json
+minibox deploy
+minibox open focus
+```
+
+The preview port is provisional. `minibox open focus` opens the final URL.
+
+Here’s the entire `minibox.yaml` for your timer.
+
+```yaml
+name: focus
+access: local
+```
+
+Edit `public/index.html` and refresh. Run `minibox stop focus` when you're
+done. Your source files stay in place.
+
+<details>
+<summary><strong>Try a different starter or bring your own image</strong></summary>
+
+Run `minibox templates` to browse offline. Start each project in a fresh directory.
+
+| Start with | Run |
+| --- | --- |
+| A blank canvas for HTML and CSS | `minibox init` |
+| A bookmark dashboard saved in your browser | `minibox init --template links` |
+| A focus timer with five-minute breaks | `minibox init --template focus` |
+| A locally built Docker image | `minibox init notes --image notes:local --port 8080` |
+
+For automatic local redeploys, preview with `minibox watch --dry-run --json`,
+then run `minibox watch`. It watches the manifest and, for static sites,
+`public/`. Rebuild changed images yourself. Ctrl+C stops the watcher.
+
+Images run without root, with a read-only filesystem and no outbound network
+access. Check [image requirements and data mounts](docs/hosting.md#deploy-an-image).
+
+</details>
+
+## Dashboard
+
+Run `minibox` for a snapshot or `minibox top` to watch live. Mochi naps
+when there are no deployments.
 
 ```text
   ◖ ⚡ ◗     Mac16,10 · Apple M4
@@ -24,74 +92,45 @@ there are no deployments.
  Disk    ████░░░░░░░░  33%  153 GiB free
 
  App       Status    Access     Used / limit
- blog      running   local      48 / 256 MiB
+ focus     running   local      48 / 192 MiB
  notes     running   private    92 / 512 MiB
 ```
 
-Use `minibox --no-mascot` to hide Mochi, `minibox --json` for scripts,
-or `minibox --help` for all commands.
+Find URLs with `minibox list --stats`, read logs with `minibox logs focus`,
+or run `minibox checkup` for a health report.
 
-Run `minibox top` for a live view. It refreshes every three seconds.
-Use `--interval 5` to change the pace and Ctrl+C to exit. Piping the
-output or adding `--json` returns one snapshot.
+Every command accepts `--json`. Use `minibox --help` to explore or
+`minibox --no-mascot` to give Mochi the day off.
 
-Run `minibox open blog` to open a running app in your default browser.
-Use `minibox open blog --json` to get its URL without opening a browser.
+## Choose who gets in
 
-For a tiny break, run `minibox hamster` to watch Mochi power the wheel.
-Press Ctrl+C to stop or use `--once` for one loop. No Docker required.
-
-## Try it locally
-
-Install [uv](https://docs.astral.sh/uv/) and start [Docker Desktop](https://www.docker.com/products/docker-desktop/).
-From a checkout of this repo, run
+Want the timer on your laptop? Keep it local. [Set up SSH](docs/remote.md)
+and open a temporary tunnel to your saved Mac.
 
 ```sh
-uv tool install --python 3.13 .
-minibox doctor
-mkdir hello && cd hello
-minibox init
-minibox deploy
+minibox tunnel focus --server home --open
 ```
 
-Open the printed URL. Edit `public/index.html` and refresh.
-Only the Mac can reach the default loopback listener.
+Press Ctrl+C to disconnect. For a shell on the Mac, run `minibox ssh home`.
 
-For automatic local redeploys, preview with `minibox watch --dry-run --json`.
-Run `minibox watch` to deploy once and redeploy after saves to the manifest
-or a static site's `public/` tree. Image apps watch only the manifest.
-Mounted data stays live. Watch never builds images or enables sharing.
-Fix invalid edits and save again. Ctrl+C ends the watch loop.
-Use `--json` for one JSON object per deployment or error.
+To share with others, stop the app before changing `access` in `minibox.yaml`.
+Follow the [hosting guide](docs/hosting.md) and preview with
+`minibox deploy --dry-run --json` before confirming the audience.
 
-```sh
-minibox list --stats
-minibox logs hello
-minibox stop hello
-```
+| Access | Who can reach it | Deploy with |
+| --- | --- | --- |
+| `local` | Processes on the Mac | `minibox deploy` |
+| `private` | Allowed tailnet users via Tailscale Serve | `minibox deploy --share` |
+| `protected` | People allowed by your Cloudflare Access policy | `minibox deploy --protect HOSTNAME` |
+| `public` | Anyone on the internet | `minibox deploy --publish HOSTNAME` |
 
-## Start from a template
+Verify shared access from another device. A healthy local gateway alone
+can't tell you who can reach the app.
 
-Run `minibox templates` to browse offline or `minibox templates focus` to
-inspect one starter. In a fresh directory, try
+## Keep the Mac running
 
-```sh
-minibox init --template focus
-minibox deploy --dry-run --json
-minibox deploy
-```
-
-Choose `focus` for a 25-minute timer with five-minute breaks, `links` for
-bookmarks stored in your browser at that URL, or `static` for the default
-page. Each starter uses loopback and lives in `public/index.html`.
-
-## Upgrading from homedeploy
-
-Install minibox on both ends of an SSH connection. Update scripts to use
-`minibox`. Existing `homedeploy.yaml` files and `~/.homedeploy/` state are
-used when their minibox equivalents are absent. Keep existing state in place.
-
-## Prepare a Mac mini
+<details>
+<summary><strong>Prepare a personal or dedicated Mac mini</strong></summary>
 
 ```sh
 minibox server doctor
@@ -100,58 +139,49 @@ minibox server setup
 minibox server status
 ```
 
-Choose how you use the Mac in `minibox server setup`.
-
 - **Personal** keeps your power preferences.
 - **Dedicated** proposes disabling idle sleep on AC and restarting after power loss.
-- **Before sign-in** adds an experimental VM for local apps after disk unlock.
+- **Before sign-in** adds an [experimental VM](docs/lima.md) for local apps after disk unlock.
 
-Use `--personal`, `--dedicated` or `--before-login` to skip the menu. Without
-a choice, `--dry-run`, `--json` and `--apply` retain the dedicated power profile.
-Preview first. `--apply` approves the selected plan. Save the printed undo commands.
+Use `--personal`, `--dedicated` or `--before-login` to select a profile.
+Without a choice, `--dry-run`, `--json` and `--apply` use the dedicated profile.
+Review the preview before using `--apply` and save the printed undo commands.
 
-Run `minibox server recovery` to check power recovery, FileVault, Remote Login
-and Docker Desktop startup. Follow the [restart drill](docs/maintenance.md#recovery-after-a-restart)
-to verify all managed apps together. Status reports container state. Verify local URLs on
-the Mac and shared routes from another device after restart.
+</details>
 
-Preview `minibox server setup --before-login --dry-run` and read the
-[before-login guide](docs/lima.md) for limitations and the live test.
+<details>
+<summary><strong>Monitor apps, back up sources and test recovery</strong></summary>
 
-## Manage from a laptop
+Run `minibox checkup --server home` to check a saved Mac. Operational issues
+return a nonzero exit code. Settings marked for review are advisory.
 
-[Set up SSH and run remote deployments](docs/remote.md) with an explicit
-`--server` target. Use `minibox server test NAME` to track recovery checks.
-Run `minibox ssh` to open a shell on your only saved Mac, or choose one
-with `minibox ssh home`.
-Run `minibox tunnel hello --server home --open` to use a loopback app from
-your laptop until you press Ctrl+C.
+Run `minibox server audit` to review access and `minibox server schedule install`
+to preview periodic checks. See [maintenance](docs/maintenance.md) for
+heartbeat alerts, source backups and rollback.
 
-## Maintain and recover
+Docker Desktop may need a login after a restart. Run `minibox server recovery`
+and follow the [restart drill](docs/maintenance.md#recovery-after-a-restart)
+to verify that your apps come back.
 
-Run `minibox checkup` for app health, available resources and host settings.
-Use `--personal` to keep power preferences out of the recommendations,
-`--server home` for a saved Mac or `--json` for scripts. Checkup exits
-nonzero on operational issues. Settings to review are advisory. Verify
-shared access from another device and recovery after a real restart.
+</details>
 
-Run `minibox server monitor` for one health check and `minibox server audit`
-for a read-only access review. Preview periodic checks with
-`minibox server schedule install`. See [maintenance](docs/maintenance.md) for
-heartbeat alerts, source backups, rollback and staging cleanup.
+<details>
+<summary><strong>Upgrading from homedeploy</strong></summary>
 
-## Share an app
+Install minibox on both ends of an SSH connection. Update scripts to use
+`minibox`. Existing `homedeploy.yaml` files and `~/.homedeploy/` state are
+used when their minibox equivalents are absent. Keep existing state in place.
 
-Set `access` in `minibox.yaml`. Stop an existing deployment before changing its audience.
+</details>
 
-| Access | Who can reach it | Deploy with |
-| --- | --- | --- |
-| `local` | Processes on this Mac | `minibox deploy` |
-| `private` | Allowed tailnet users | `minibox deploy --share` |
-| `protected` | Your Cloudflare Access policy | `minibox deploy --protect app.example.com` |
-| `public` | Anyone | `minibox deploy --publish app.example.com` |
+---
 
-Read [setup and safety](docs/hosting.md) before sharing.
-See the [TensorBoard example](examples/tensorboard) for a Docker app.
-
-Every command accepts `--json`. Use `minibox deploy --dry-run --json` to inspect a plan.
+<p align="center">
+  <img src="docs/assets/mochi-sleep.gif" width="64" alt="Mochi sleeping">
+  <img src="docs/assets/mochi.png" width="64" alt="Mochi peeking out of the Mac mini">
+  <img src="docs/assets/mochi-maintenance.gif" width="64" alt="Mochi with a hard hat and wrench">
+  <img src="docs/assets/mochi-success.gif" width="64" alt="Mochi celebrating a successful deployment">
+  <br>
+  <strong>Meet Mochi, the hamster behind minibox.</strong><br>
+  Try <code>minibox hamster --once</code> in your terminal. No Docker required.
+</p>
