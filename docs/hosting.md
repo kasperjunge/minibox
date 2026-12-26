@@ -17,9 +17,9 @@ A tunnel cannot fix vulnerabilities in your app.
 
 ```sh
 docker build -t notes:local .
-homedeploy init notes --image notes:local --port 8080
-homedeploy deploy --dry-run
-homedeploy deploy
+minibox init notes --image notes:local --port 8080
+minibox deploy --dry-run
+minibox deploy
 ```
 
 The app must listen on all container interfaces and return HTTP 2xx or 3xx
@@ -34,7 +34,7 @@ published images. Tags ending in `:local` are never pulled.
   with a read-only root, a 32 MiB temporary directory and an internal network.
   Images requiring outbound APIs, writable volumes or root are unsupported.
 - Each gateway adds a 64 MiB limit locally or 128 MiB for Cloudflare. The budget
-  checks combined homedeploy limits against the Docker VM. Leave room for other
+  checks combined minibox limits against the Docker VM. Leave room for other
   containers and temporary overlap during updates.
 
 ## Tailscale Serve
@@ -47,7 +47,7 @@ access: private
 https_port: 9443
 ```
 
-Run `homedeploy deploy --share`. Serve forwards to a loopback gateway.
+Run `minibox deploy --share`. Serve forwards to a loopback gateway.
 Keep Funnel off this port. Avoid adding other proxies to managed ports.
 
 ## Cloudflare Tunnel
@@ -66,11 +66,11 @@ team: your-team
 audience: "<64-character Access application AUD tag>"
 ```
 
-Run `homedeploy deploy --protect app.example.com`. The connector requires a
+Run `minibox deploy --protect app.example.com`. The connector requires a
 valid Access token. Test signed out, then as an allowed user.
 
 For anonymous access, set `access: public`, keep `domain`, remove `team` and
-`audience`, then run `homedeploy deploy --publish app.example.com`.
+`audience`, then run `minibox deploy --publish app.example.com`.
 
 Each hostname gets a separate tunnel. Its connector sees only its own config
 and credentials. DNS conflicts stop deployment without requesting an overwrite.
@@ -78,11 +78,11 @@ and credentials. DNS conflicts stop deployment without requesting an overwrite.
 ## Operations
 
 - Start Docker Desktop at login. Docker restarts the services. The Mac must be awake.
-- Run `homedeploy logs NAME --gateway` for routing errors. A running container
+- Run `minibox logs NAME --gateway` for routing errors. A running container
   does not verify external DNS or the login policy.
 - A replacement must pass an HTTP check before the old app stops. A later
   gateway failure can leave the app offline. Fix it and deploy again.
-- `homedeploy stop NAME` removes local services, snapshots and managed Serve routes.
+- `minibox stop NAME` removes local services, snapshots and managed Serve routes.
   To retire a hostname, also delete its DNS record and tunnel in Cloudflare,
-  then remove its credential folder under `~/.homedeploy/tunnels/`.
-  Keep `~/.homedeploy/` private and preserve it while deployments exist.
+  then remove its credential folder under `~/.minibox/tunnels/`.
+  Keep `~/.minibox/` private and preserve it while deployments exist.

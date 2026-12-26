@@ -1,6 +1,6 @@
 # Manage a Mac from a laptop
 
-Install the same homedeploy revision on both machines. Start Docker Desktop on the Mac.
+Install the same minibox revision on both machines. Start Docker Desktop on the Mac.
 Choose a recognizable computer name in System Settings → General → About.
 [Connect both devices to Tailscale](https://tailscale.com/docs/install/mac)
 and check that tailnet grants allow SSH from the laptop.
@@ -13,24 +13,24 @@ and check that tailnet grants allow SSH from the laptop.
 3. Configure an [SSH alias](https://man.openbsd.org/ssh_config) called `mini` with
    HostName set to the Mac's tailnet name, User and IdentityFile. Connect with
    `ssh mini`, verify the host fingerprint on the Mac before trusting it and load
-   the key into your agent. Homedeploy requires a trusted host and batch login.
+   the key into your agent. Minibox requires a trusted host and batch login.
 
 From the laptop, register the alias and check the connection.
 
 ```sh
-homedeploy server add home mini
-homedeploy server doctor --server home
-homedeploy server status --server home
+minibox server add home mini
+minibox server doctor --server home
+minibox server status --server home
 ```
 
 From an app directory, preview and deploy. Omitting `--server` runs locally.
 
 ```sh
-homedeploy deploy --server home --dry-run --json
-homedeploy deploy --server home
-homedeploy list --server home --stats
-homedeploy logs hello --server home
-homedeploy server test hello --server home
+minibox deploy --server home --dry-run --json
+minibox deploy --server home
+minibox list --server home --stats
+minibox logs hello --server home
+minibox server test hello --server home
 ```
 
 Even a preview sends the validated manifest and static files over SSH. Static

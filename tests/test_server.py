@@ -5,8 +5,8 @@ from unittest.mock import Mock
 import pytest
 from typer.testing import CliRunner
 
-from homedeploy import docker, runtime, server
-from homedeploy.cli import app
+from minibox import docker, runtime, server
+from minibox.cli import app
 
 runner = CliRunner()
 AC = "Battery Power:\n sleep 5\nAC Power:\n displaysleep 4\n sleep 20\n autorestart 0"

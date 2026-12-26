@@ -1,5 +1,5 @@
 name: tensorboard
-image: homedeploy-tensorboard:local
+image: minibox-tensorboard:local
 port: 6006
 data: true
 memory_mb: 384

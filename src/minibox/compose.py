@@ -52,10 +52,10 @@ def render(app: App, data: Path | None, local_port: int, tunnel_dir: Path | None
         gateway = service(TUNNEL, 128, 0.5)
         gateway["user"] = f"{os.getuid()}:{os.getgid()}"
         gateway["volumes"] = [
-            bind(tunnel_dir / file, f"/etc/homedeploy/{file}")
+            bind(tunnel_dir / file, f"/etc/minibox/{file}")
             for file in ("credentials.json", "config.yml")
         ]
-        gateway["command"] = ["tunnel", "--config", "/etc/homedeploy/config.yml", "run"]
+        gateway["command"] = ["tunnel", "--config", "/etc/minibox/config.yml", "run"]
         gateway["healthcheck"] = {
             "test": ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"],
             "interval": "3s",

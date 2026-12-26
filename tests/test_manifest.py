@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from homedeploy.compose import render
-from homedeploy.config import App, load, mount
+from minibox.compose import render
+from minibox.config import App, load, mount
 
 
 @pytest.mark.parametrize(
@@ -39,7 +39,7 @@ def test_static(tmp_path):
     public = tmp_path / "public"
     public.mkdir()
     (public / "index.html").touch()
-    path = tmp_path / "homedeploy.yaml"
+    path = tmp_path / "minibox.yaml"
     data = mount(app, path, None)
     model = render(app, data, 8111, None)
     server = model["services"]["app"]
@@ -53,7 +53,7 @@ def test_static(tmp_path):
 
 
 def test_tensorboard(tmp_path):
-    manifest = Path("examples/tensorboard/homedeploy.yaml")
+    manifest = Path("examples/tensorboard/minibox.yaml")
     app = load(manifest)
     with pytest.raises(ValueError):
         mount(app, manifest, None)

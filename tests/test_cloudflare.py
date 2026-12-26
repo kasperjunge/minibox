@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 import yaml
 
-from homedeploy import cloudflare
+from minibox import cloudflare
 
 HOST = "board.example.org"
 ID = "22222222-2222-4222-8222-222222222222"
@@ -46,7 +46,7 @@ def test_redeploy_reuses_credentials_and_never_forces_dns(commands, tmp_path):
     credentials = directory / "credentials.json"
     assert stat.S_IMODE(credentials.stat().st_mode) == 0o600
     assert commands == [
-        ["create", "--credentials-file", str(credentials), f"homedeploy-{HOST}"],
+        ["create", "--credentials-file", str(credentials), f"minibox-{HOST}"],
         ["ingress", "validate"],
         ["route", "dns", ID, HOST],
         ["ingress", "validate"],
@@ -56,7 +56,7 @@ def test_redeploy_reuses_credentials_and_never_forces_dns(commands, tmp_path):
     assert stat.S_IMODE(config.stat().st_mode) == 0o600
     assert yaml.safe_load(config.read_text()) == {
         "tunnel": ID,
-        "credentials-file": "/etc/homedeploy/credentials.json",
+        "credentials-file": "/etc/minibox/credentials.json",
         "metrics": "127.0.0.1:2000",
         "ingress": [
             {"hostname": HOST, "service": "http://app:8080"},

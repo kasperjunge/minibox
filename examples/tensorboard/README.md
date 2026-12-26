@@ -3,8 +3,8 @@
 From this directory, build the image and pass the event directory on your Mac.
 
 ```sh
-docker build -t homedeploy-tensorboard:local .
-homedeploy deploy --data /path/to/event-directory
+docker build -t minibox-tensorboard:local .
+minibox deploy --data /path/to/event-directory
 ```
 
 Open the local URL printed by `deploy` and check that your runs appear.

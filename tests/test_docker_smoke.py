@@ -8,11 +8,11 @@ from uuid import uuid4
 import pytest
 from typer.testing import CliRunner
 
-from homedeploy import runtime
-from homedeploy.cli import app
+from minibox import runtime
+from minibox.cli import app
 
 
-@pytest.mark.skipif(os.getenv("HOMEDEPLOY_SMOKE") != "1", reason="requires local Docker")
+@pytest.mark.skipif(os.getenv("MINIBOX_SMOKE") != "1", reason="requires local Docker")
 def test_site(tmp_path, monkeypatch):
     site = tmp_path / "site"
     site.mkdir()

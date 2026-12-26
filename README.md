@@ -1,4 +1,4 @@
-# 🏠 homedeploy
+# 🐹 minibox
 
 Host websites and apps on your Mac mini.
 
@@ -12,28 +12,34 @@ From a checkout of this repo, run
 
 ```sh
 uv tool install --python 3.13 .
-homedeploy doctor
+minibox doctor
 mkdir hello && cd hello
-homedeploy init
-homedeploy deploy
+minibox init
+minibox deploy
 ```
 
 Open the printed URL. Edit `public/index.html` and refresh.
 Only the Mac can reach the default loopback listener.
 
 ```sh
-homedeploy list --stats
-homedeploy logs hello
-homedeploy stop hello
+minibox list --stats
+minibox logs hello
+minibox stop hello
 ```
+
+## Upgrading from homedeploy
+
+Install minibox on both ends of an SSH connection. Update scripts to use
+`minibox`. Existing `homedeploy.yaml` files and `~/.homedeploy/` state are
+used when their minibox equivalents are absent. Keep existing state in place.
 
 ## Prepare a Mac mini
 
 ```sh
-homedeploy server doctor
-homedeploy server setup --dry-run --json
-homedeploy server setup
-homedeploy server status
+minibox server doctor
+minibox server setup --dry-run --json
+minibox server setup
+minibox server status
 ```
 
 Setup assumes a dedicated Mac. It asks before using sudo to disable idle system
@@ -49,26 +55,26 @@ the Mac and shared routes from another device after restart.
 ## Manage from a laptop
 
 [Set up SSH and run remote deployments](docs/remote.md) with an explicit
-`--server` target. Use `homedeploy server test NAME` to track recovery checks.
+`--server` target. Use `minibox server test NAME` to track recovery checks.
 
 ## Maintain and recover
 
-Run `homedeploy server monitor` for one health check and `homedeploy server audit`
+Run `minibox server monitor` for one health check and `minibox server audit`
 for a read-only access review. See [maintenance](docs/maintenance.md) for
 heartbeat alerts, source backups, rollback and staging cleanup.
 
 ## Share an app
 
-Set `access` in `homedeploy.yaml`. Stop an existing deployment before changing its audience.
+Set `access` in `minibox.yaml`. Stop an existing deployment before changing its audience.
 
 | Access | Who can reach it | Deploy with |
 | --- | --- | --- |
-| `local` | Processes on this Mac | `homedeploy deploy` |
-| `private` | Allowed tailnet users | `homedeploy deploy --share` |
-| `protected` | Your Cloudflare Access policy | `homedeploy deploy --protect app.example.com` |
-| `public` | Anyone | `homedeploy deploy --publish app.example.com` |
+| `local` | Processes on this Mac | `minibox deploy` |
+| `private` | Allowed tailnet users | `minibox deploy --share` |
+| `protected` | Your Cloudflare Access policy | `minibox deploy --protect app.example.com` |
+| `public` | Anyone | `minibox deploy --publish app.example.com` |
 
 Read [setup and safety](docs/hosting.md) before sharing.
 See the [TensorBoard example](examples/tensorboard) for a Docker app.
 
-Every command accepts `--json`. Use `homedeploy deploy --dry-run --json` to inspect a plan.
+Every command accepts `--json`. Use `minibox deploy --dry-run --json` to inspect a plan.

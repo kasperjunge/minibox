@@ -57,11 +57,11 @@ def load(path: Path) -> App:
     # All fields are scalars. Reject duplicates, nested objects and YAML merges.
     node = yaml.compose(raw, Loader=yaml.SafeLoader)
     if not isinstance(node, yaml.MappingNode):
-        raise yaml.YAMLError("Expected a mapping in homedeploy.yaml.")
+        raise yaml.YAMLError("Expected a mapping in minibox.yaml.")
     seen = set()
     for k, v in node.value:
         if not isinstance(k, yaml.ScalarNode) or not isinstance(v, yaml.ScalarNode):
-            raise yaml.YAMLError("Use flat key-value pairs in homedeploy.yaml.")
+            raise yaml.YAMLError("Use flat key-value pairs in minibox.yaml.")
         if k.value in seen or k.value == "<<":
             raise ValueError(f"Duplicate or merged setting: {k.value}")
         seen.add(k.value)

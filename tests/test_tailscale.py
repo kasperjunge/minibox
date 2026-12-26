@@ -4,7 +4,7 @@ from unittest.mock import Mock, call
 
 import pytest
 
-from homedeploy import tailscale
+from minibox import tailscale
 
 HOST = "mini.example.ts.net"
 ENDPOINT = f"{HOST}:8888"

@@ -13,7 +13,9 @@ from . import cloudflare, docker, tailscale
 from .compose import CURL, render
 from .config import NAME, App, load, mount
 
-ROOT = Path.home() / ".homedeploy"
+ROOT = Path.home() / ".minibox"
+if not ROOT.exists() and (Path.home() / ".homedeploy").is_dir():
+    ROOT = Path.home() / ".homedeploy"
 
 
 @contextmanager
@@ -39,7 +41,7 @@ def directory(name: str) -> Path:
 def state(name: str) -> dict:
     file = directory(name) / "state.json"
     if not file.exists():
-        raise ValueError(f"No deployment named {name}. Run 'homedeploy list'.")
+        raise ValueError(f"No deployment named {name}. Run 'minibox list'.")
     return json.loads(file.read_text())
 
 
@@ -106,7 +108,7 @@ def plan(
     app = load(manifest)
     source = mount(app, manifest, data)
     if source and (source == ROOT or ROOT.is_relative_to(source) or source.is_relative_to(ROOT)):
-        raise ValueError("Keep the homedeploy state directory out of app data.")
+        raise ValueError("Keep the minibox state directory out of app data.")
     row = {
         "name": app.name,
         "manifest": f"remote:{app.name}" if remote else str(manifest),
@@ -125,9 +127,7 @@ def plan(
             existing = other
             check_engine(other)
             if any(row[k] != other[k] for k in ("manifest", "access", "domain", "https_port")):
-                raise ValueError(
-                    f"Source or access changed. Run 'homedeploy stop {app.name}' first."
-                )
+                raise ValueError(f"Source or access changed. Run 'minibox stop {app.name}' first.")
         else:
             others += other["budget_mb"]
             if app.domain and app.domain == other["domain"]:
@@ -196,7 +196,7 @@ def deploy(
         # Only local preview follows edits. Shared static sites serve the checked snapshot.
         if not app.image and (remote or rollback or app.access != "local"):
             shutil.copytree(source, work / "public", symlinks=True)
-            snapshot = mount(app, work / "homedeploy.yaml", None)
+            snapshot = mount(app, work / "minibox.yaml", None)
             model = render(app, snapshot, row["local_port"], tunnel)
         write(work / "compose.json", model)
         write(pending, row)
@@ -224,7 +224,7 @@ def deploy(
                 shutil.rmtree(work)
         except (OSError, ValueError, RuntimeError) as cleanup:
             raise RuntimeError(
-                f"{exc}. Cleanup failed: {cleanup}. Retry 'homedeploy stop {app.name}'."
+                f"{exc}. Cleanup failed: {cleanup}. Retry 'minibox stop {app.name}'."
             ) from exc
         raise
     return {**row, "status": "running"}

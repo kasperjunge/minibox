@@ -37,15 +37,15 @@ def add(name: str, alias: str) -> dict:
 def call(name: str, *args: str, payload: bytes = b""):
     file = target(name) / "target.json"
     if not file.is_file():
-        raise ValueError("Unknown server. Run homedeploy server add first.")
+        raise ValueError("Unknown server. Run minibox server add first.")
     alias = json.loads(file.read_text())["alias"]
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}", alias):
         raise ValueError("Invalid SSH alias.")
     command = 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" '
     command += shlex.join(
-        ["homedeploy", *args[:2], "--json", *args[2:]]
+        ["minibox", *args[:2], "--json", *args[2:]]
         if args[0] == "server"
-        else ["homedeploy", args[0], "--json", *args[1:]]
+        else ["minibox", args[0], "--json", *args[1:]]
     )
     try:
         proc = subprocess.run(
@@ -73,7 +73,7 @@ def call(name: str, *args: str, payload: bytes = b""):
     try:
         result = json.loads(proc.stdout)
     except ValueError as exc:
-        raise RuntimeError("Check the remote homedeploy version and noninteractive PATH.") from exc
+        raise RuntimeError("Check the remote minibox version and noninteractive PATH.") from exc
     if proc.returncode:
         raise RuntimeError(result.get("error", "Remote command failed."))
     return result
@@ -112,7 +112,7 @@ def unpack(payload: bytes, folder: Path) -> Path:
     files = request["files"]
     if not isinstance(files, dict) or len(files) > MAX_FILES or (app.image and files):
         raise ValueError("Invalid remote files.")
-    manifest = folder / "homedeploy.yaml"
+    manifest = folder / "minibox.yaml"
     manifest.write_text(app.model_dump_json())
     remaining = LIMIT
     for name, encoded in files.items():

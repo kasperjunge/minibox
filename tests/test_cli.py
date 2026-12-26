@@ -5,11 +5,11 @@ from unittest.mock import Mock
 import pytest
 from typer.testing import CliRunner
 
-from homedeploy import cloudflare, docker, runtime, tailscale
-from homedeploy.cli import app
+from minibox import cloudflare, docker, runtime, tailscale
+from minibox.cli import app
 
 runner = CliRunner()
-manifest = Path("homedeploy.yaml")
+manifest = Path("minibox.yaml")
 
 
 @pytest.fixture(autouse=True)
@@ -147,7 +147,7 @@ def ssh(monkeypatch):
         assert args[0] == "ssh" and args[-2] == "mini"
         assert "-oStrictHostKeyChecking=yes" in args
         command = shlex.split(args[-1])
-        assert command[1] == "homedeploy"
+        assert command[1] == "minibox"
         result = runner.invoke(app, command[2:], input=input, catch_exceptions=False)
         return subprocess.CompletedProcess(args, result.exit_code, result.stdout_bytes)
 
@@ -180,7 +180,7 @@ def test_remote_static_lifecycle(ssh):
 
 
 def test_remote_limits_and_permissions(ssh, monkeypatch):
-    from homedeploy import remote
+    from minibox import remote
 
     cli("init", "hello")
     args = ("deploy", "--server", "home")
@@ -232,7 +232,7 @@ def test_remote_acceptance(ssh):
 
 
 def test_remote_host_reports(ssh, monkeypatch):
-    from homedeploy import server
+    from minibox import server
 
     monkeypatch.setattr(server, "read", lambda *args: "")
     monkeypatch.setattr(server, "startup", lambda: None)
@@ -301,7 +301,7 @@ def test_cleanup_staged_only():
 
 
 def test_monitor(monkeypatch):
-    from homedeploy import maintenance
+    from minibox import maintenance
 
     row = {
         "name": "demo",
@@ -328,9 +328,9 @@ def test_monitor(monkeypatch):
 
 
 def test_heartbeat_private(monkeypatch):
-    from homedeploy import maintenance
+    from minibox import maintenance
 
-    monkeypatch.setenv("HOMEDEPLOY_HEARTBEAT_URL", "https://example.invalid/check")
+    monkeypatch.setenv("MINIBOX_HEARTBEAT_URL", "https://example.invalid/check")
     connection = Mock()
     monkeypatch.setattr(maintenance, "HTTPSConnection", Mock(return_value=connection))
     connection.getresponse.return_value.status = 302
@@ -342,8 +342,18 @@ def test_heartbeat_private(monkeypatch):
 
 
 def test_monitor_disk_and_docker_failure(monkeypatch):
-    from homedeploy import maintenance
+    from minibox import maintenance
 
     monkeypatch.setattr(maintenance.shutil, "disk_usage", lambda path: Mock(free=1))
     monkeypatch.setattr(docker, "capacity", Mock(side_effect=RuntimeError("offline")))
     assert cli("server", "monitor", fail=True)["issues"] == ["Low disk space", "offline"]
+
+
+def test_legacy_manifest():
+    legacy = Path("homedeploy.yaml")
+    cli("init", "legacy")
+    manifest.rename(legacy)
+    assert cli("deploy", "--dry-run")["name"] == "legacy"
+    assert "already exists" in cli("init", "hello", fail=True)["error"]
+    manifest.write_text("name: current\n")
+    assert cli("deploy", "--dry-run")["name"] == "current"

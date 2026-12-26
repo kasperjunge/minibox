@@ -1,5 +1,5 @@
 [project]
-name = "homedeploy"
+name = "minibox"
 version = "0.1.0"
 description = "Host websites and apps on your Mac mini"
 readme = "README.md"
@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.scripts]
-homedeploy = "homedeploy.cli:app"
+minibox = "minibox.cli:app"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.12"]

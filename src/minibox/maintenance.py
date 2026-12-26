@@ -12,7 +12,10 @@ from . import docker, runtime, server
 
 def ping():
     try:
-        url = urlsplit(os.environ.get("HOMEDEPLOY_HEARTBEAT_URL", ""))
+        url = urlsplit(
+            os.environ.get("MINIBOX_HEARTBEAT_URL")
+            or os.environ.get("HOMEDEPLOY_HEARTBEAT_URL", "")
+        )
         if url.scheme != "https" or not url.hostname or url.username is not None or url.fragment:
             raise ValueError
         connection = HTTPSConnection(url.hostname, url.port, timeout=5)
@@ -24,7 +27,7 @@ def ping():
         finally:
             connection.close()
     except (OSError, HTTPException, ValueError) as exc:
-        raise RuntimeError("Heartbeat failed. Check HOMEDEPLOY_HEARTBEAT_URL and HTTPS.") from exc
+        raise RuntimeError("Heartbeat failed. Check MINIBOX_HEARTBEAT_URL and HTTPS.") from exc
 
 
 def monitor(min_free: int, no_public: bool, heartbeat: bool, required: list[str]) -> dict:

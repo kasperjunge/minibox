@@ -19,7 +19,7 @@ from .config import App
 
 app = typer.Typer(
     no_args_is_help=True,
-    help="Host websites and apps on your Mac mini.",
+    help="🐹 Host websites and apps on your Mac mini.",
     pretty_exceptions_enable=False,
     add_completion=False,
 )
@@ -29,7 +29,14 @@ Json = Annotated[bool, typer.Option("--json", help="Write machine-readable JSON.
 Target = Annotated[
     str | None, typer.Option("--server", help="Named SSH target. Defaults to this Mac.")
 ]
-MANIFEST = Path("homedeploy.yaml")
+MANIFEST = Path("minibox.yaml")
+LEGACY_MANIFEST = Path("homedeploy.yaml")
+
+
+def default_manifest() -> Path:
+    if not MANIFEST.exists() and LEGACY_MANIFEST.exists():
+        return LEGACY_MANIFEST
+    return MANIFEST
 
 
 def emit(result, machine: bool, message: str):
@@ -65,12 +72,13 @@ def init(
     port: Annotated[int, typer.Option(help="HTTP port inside the image.")] = 8080,
     json_output: Json = False,
 ):
-    """Create homedeploy.yaml and a starter site, or configure a Docker image."""
+    """Create minibox.yaml and a starter site, or configure a Docker image."""
     with errors(json_output):
         default = re.sub("[^a-z0-9]+", "-", Path.cwd().name.lower()).strip("-")
         spec = App(name=name or default, image=image, port=port)
-        if MANIFEST.exists():
-            raise ValueError("homedeploy.yaml already exists. Edit it or run 'homedeploy deploy'.")
+        existing = default_manifest()
+        if existing.exists():
+            raise ValueError(f"{existing} already exists. Edit it or run 'minibox deploy'.")
         fields = {"name": spec.name, "access": "local"}
         if image:
             fields.update(image=image, port=port)
@@ -92,12 +100,12 @@ def init(
                     )
         with MANIFEST.open("x") as f:
             yaml.safe_dump(fields, f, sort_keys=False)
-        emit(fields, json_output, f"Created {MANIFEST} for {spec.name}. Run homedeploy deploy.")
+        emit(fields, json_output, f"Created {MANIFEST} for {spec.name}. Run minibox deploy.")
 
 
 @app.command()
 def deploy(
-    manifest: Annotated[Path, typer.Argument(help="Path to homedeploy.yaml.")] = MANIFEST,
+    manifest: Annotated[Path, typer.Argument(help="Path to minibox.yaml.")] = default_manifest,
     data: Annotated[
         Path | None, typer.Option(help="Mount this directory read-only at /data.")
     ] = None,
@@ -179,7 +187,7 @@ def list_apps(
             typer.echo(json.dumps(rows))
             return
         if not rows:
-            out.print("No apps deployed. Start with homedeploy init.")
+            out.print("No apps deployed. Start with minibox init.")
             return
         table = Table(
             "App",
@@ -383,7 +391,7 @@ def server_add(name: str, alias: str, json_output: Json = False):
         emit(
             remote.add(name, alias),
             json_output,
-            f"Saved {name}. Run homedeploy server status --server {name}.",
+            f"Saved {name}. Run minibox server status --server {name}.",
         )
 
 
@@ -431,7 +439,7 @@ def server_monitor(
         typer.Option("--require", help="Require a deployed app. Repeat for more apps."),
     ] = None,
     heartbeat: Annotated[
-        bool, typer.Option("--heartbeat", help="Ping HOMEDEPLOY_HEARTBEAT_URL on success.")
+        bool, typer.Option("--heartbeat", help="Ping MINIBOX_HEARTBEAT_URL on success.")
     ] = False,
     json_output: Json = False,
 ):
@@ -472,7 +480,7 @@ def server_cleanup(name: str, apply: Apply = False, json_output: Json = False):
 
 
 @app.command()
-def backup(output: Path, manifest: Path = MANIFEST, json_output: Json = False):
+def backup(output: Path, manifest: Path = default_manifest, json_output: Json = False):
     """Save a source manifest and static files. Excludes images and mounted data."""
     with errors(json_output):
         report = recovery.backup(manifest, output)

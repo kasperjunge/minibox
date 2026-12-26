@@ -73,14 +73,14 @@ def prepare(
             "create",
             "--credentials-file",
             str(credentials),
-            f"homedeploy-{hostname}",
+            f"minibox-{hostname}",
             hint="Check 'cloudflared tunnel login' and 'cloudflared tunnel list'.",
         )
     tunnel_id = _tunnel_id(credentials)
     credentials.chmod(0o600)
     config = {
         "tunnel": tunnel_id,
-        "credentials-file": "/etc/homedeploy/credentials.json",
+        "credentials-file": "/etc/minibox/credentials.json",
         "metrics": "127.0.0.1:2000",
         "ingress": [rule, {"service": "http_status:404"}],
     }
