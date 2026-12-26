@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import docker, runtime, server
+from . import docker, lima, runtime, server
 from .config import NAME, App, load, mount
 
 LIMIT = 24 * 1024 * 1024
@@ -34,33 +34,37 @@ def add(name: str, alias: str) -> dict:
     return {"name": name, "alias": alias}
 
 
-def call(name: str, *args: str, payload: bytes = b""):
+def ssh_alias(name: str) -> str:
     file = target(name) / "target.json"
     if not file.is_file():
         raise ValueError("Unknown server. Run minibox server add first.")
     alias = json.loads(file.read_text())["alias"]
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}", alias):
         raise ValueError("Invalid SSH alias.")
+    return alias
+
+
+SSH = [
+    "ssh",
+    "-T",
+    "-a",
+    "-oBatchMode=yes",
+    "-oStrictHostKeyChecking=yes",
+    "-oConnectTimeout=10",
+    "-oClearAllForwardings=yes",
+]
+
+
+def call(name: str, *args: str, payload: bytes = b""):
+    alias = ssh_alias(name)
     command = 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" '
-    command += shlex.join(
-        ["minibox", *args[:2], "--json", *args[2:]]
-        if args[0] == "server"
-        else ["minibox", args[0], "--json", *args[1:]]
-    )
+    if lima.active.get():
+        args = ("lima", *(args[1:] if args[0] == "server" else args))
+    depth = 2 if args[0] in ("server", "lima") else 1
+    command += shlex.join(["minibox", *args[:depth], "--json", *args[depth:]])
     try:
         proc = subprocess.run(
-            [
-                "ssh",
-                "-T",
-                "-a",
-                "-oBatchMode=yes",
-                "-oStrictHostKeyChecking=yes",
-                "-oConnectTimeout=10",
-                "-oClearAllForwardings=yes",
-                "--",
-                alias,
-                command,
-            ],
+            [*SSH, "--", alias, command],
             check=False,
             input=payload,
             capture_output=True,
@@ -76,7 +80,7 @@ def call(name: str, *args: str, payload: bytes = b""):
         raise RuntimeError("Check the remote minibox version and noninteractive PATH.") from exc
     if (
         proc.returncode == 1
-        and args[:2] == ("server", "recovery")
+        and args[:2] in (("server", "recovery"), ("lima", "recovery"))
         and result.get("status") == "incomplete"
     ):
         return result

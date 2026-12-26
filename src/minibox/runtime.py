@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from . import cloudflare, docker, tailscale
+from . import cloudflare, docker, lima, tailscale
 from .compose import CURL, render
 from .config import NAME, App, load, mount
 
@@ -32,10 +32,14 @@ def write(path: Path, value: dict):
     tmp.replace(path)
 
 
+def apps_dir() -> Path:
+    return ROOT / ("lima-apps" if lima.active.get() else "apps")
+
+
 def directory(name: str) -> Path:
     if not re.fullmatch(NAME, name):
         raise ValueError("Invalid app name.")
-    return ROOT / "apps" / name
+    return apps_dir() / name
 
 
 def state(name: str) -> dict:
@@ -46,7 +50,7 @@ def state(name: str) -> dict:
 
 
 def states() -> list[dict]:
-    return [state(p.parent.name) for p in sorted(ROOT.glob("apps/*/state.json"))]
+    return [state(p.parent.name) for p in sorted(apps_dir().glob("*/state.json"))]
 
 
 def project_dir(row: dict) -> Path:
@@ -106,6 +110,8 @@ def plan(
 ) -> tuple[App, Path | None, dict]:
     manifest = manifest.resolve(strict=True)
     app = load(manifest)
+    if lima.active.get() and app.access != "local":
+        raise ValueError("Experimental Lima deployments require local access.")
     source = mount(app, manifest, data)
     if source and (source == ROOT or ROOT.is_relative_to(source) or source.is_relative_to(ROOT)):
         raise ValueError("Keep the minibox state directory out of app data.")

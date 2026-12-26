@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
 
-from . import docker, maintenance, reboot, recovery, remote, runtime, schedule, server
+from . import docker, lima, maintenance, reboot, recovery, remote, runtime, schedule, server
 from .config import NAME, App
 
 app = typer.Typer(
@@ -199,6 +199,11 @@ def deploy(
         if target is not None:
             row["server"] = target
             message = f"Server {target} (loopback URLs open on that server)\n{message}"
+            if row["access"] == "local" and not dry_run:
+                prefix = "minibox headless" if lima.active.get() else "minibox"
+                message += (
+                    f"\nOpen here with {prefix} tunnel {row['name']} --server {target} --open"
+                )
         emit(row, json_output, message)
 
 
@@ -422,46 +427,110 @@ def server_doctor(personal: Personal = False, target: Target = None, json_output
         emit(report, json_output, server_summary(report))
 
 
+def choose_setup() -> tuple[bool, bool]:
+    out.print("How will you use this Mac?")
+    out.print("  1  Personal computer — keep current power settings")
+    out.print("  2  Dedicated server — stay awake, use Docker Desktop after sign-in")
+    out.print("  3  Dedicated server before sign-in — experimental, local apps only")
+    while True:
+        choice = typer.prompt("Choose 1, 2 or 3", default="1")
+        if choice in ("1", "2", "3"):
+            return choice == "1", choice == "3"
+
+
+def show_setup(report: dict):
+    plan = report.get("before_login")
+    changes = report["changes"]
+    if plan:
+        out.print("Dedicated server · local apps before desktop sign-in")
+        out.print("FileVault may still need unlock. Existing apps stay on their current runtime.")
+        for key in ("sleep", "autorestart"):
+            if report["checks"][key]["status"] == "unknown":
+                out.print(f"Check {key} manually in Energy settings.")
+    else:
+        out.print(server_summary(report))
+    if changes:
+        out.print("Proposed AC power changes (administrator required)")
+        for key, change in changes.items():
+            out.print(f"{key} {change['before']} → {change['after']}   Undo with {change['undo']}")
+    if plan:
+        if plan["steps"]:
+            out.print("Proposed startup changes")
+        for step in plan["steps"]:
+            out.print(
+                {
+                    "create": "Download and start a Lima VM with read access to your home folder.",
+                    "start": "Start the existing minibox VM.",
+                    "enable": "Register the VM for system startup (administrator required).",
+                }[step]
+            )
+        if plan["blockers"]:
+            out.print("Setup blocked. No changes applied.")
+        for reason in plan["blockers"]:
+            out.print(reason)
+    if report["status"] == "no_changes":
+        out.print("No automatic changes proposed.")
+
+
 @server_app.command("setup")
 def server_setup(
+    ctx: typer.Context,
     personal: Personal = False,
+    dedicated: Annotated[
+        bool, typer.Option("--dedicated", help="Plan always-on power settings.")
+    ] = False,
+    before_login: Annotated[
+        bool,
+        typer.Option(
+            "--before-login", help="Include experimental local hosting before desktop sign-in."
+        ),
+    ] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview without prompting.")] = False,
     apply: Annotated[
-        bool, typer.Option("--apply", help="Approve all proposed AC power changes.")
+        bool, typer.Option("--apply", help="Approve the selected setup plan.")
     ] = False,
     json_output: Json = False,
 ):
-    """Review and optionally apply AC power settings. JSON previews unless --apply is given."""
+    """Choose how this Mac hosts apps. JSON previews unless --apply is given."""
     with errors(json_output):
         if dry_run and apply:
             raise ValueError("Choose either --dry-run or --apply.")
-        report = server.diagnose(personal)
-        changes = report["changes"]
-        report["status"] = "planned" if changes else "no_changes"
+        if personal and (dedicated or before_login):
+            raise ValueError("Choose a personal or dedicated setup.")
+        if not any((personal, dedicated, before_login, dry_run, apply, json_output)):
+            personal, before_login = choose_setup()
+        if before_login:
+            select_lima(ctx)
+        report = server.setup_plan(personal)
+        plan = report.get("before_login")
         if not json_output:
-            out.print(server_summary(report))
-            if changes:
-                out.print("Proposed AC power changes (administrator required)")
-                for key, change in changes.items():
-                    out.print(
-                        f"{key} {change['before']} → {change['after']}   Undo with {change['undo']}"
-                    )
-            else:
-                out.print("No automatic changes proposed.")
-        if changes and not dry_run:
+            show_setup(report)
+        if report["status"] == "blocked":
+            if apply:
+                report["error"] = "Resolve setup blockers before applying changes."
+        elif report["status"] == "planned" and not dry_run:
             if not apply and not json_output:
-                apply = typer.confirm("Apply these power settings?", default=False)
+                apply = typer.confirm(
+                    "Apply this setup plan?" if plan else "Apply these power settings?",
+                    default=False,
+                )
                 if not apply:
                     report["status"] = "declined"
             if apply:
-                result = server.apply(changes, json_output)
-                report.update(result, status="failed" if result["error"] else "verified")
-                if not json_output:
-                    out.print(f"Observed AC settings: {result['observed']}")
-                    out.print(result["error"] or "Power settings verified.")
+                server.apply_setup(report, json_output)
+                if not json_output and "observed" in report:
+                    out.print(f"Observed AC settings: {report['observed']}")
         if json_output:
             typer.echo(json.dumps(report))
-    if report["status"] == "failed":
+        elif report.get("error"):
+            if plan and plan["completed"]:
+                out.print("Completed steps: " + ", ".join(plan["completed"]))
+            err.print(report["error"])
+        elif report["status"] in ("verified", "no_changes"):
+            out.print(f"Preview an app with {report['deploy_command']} --dry-run --json")
+            if plan:
+                out.print("Test startup with minibox headless recovery begin after deploying.")
+    if report.get("error"):
         raise typer.Exit(1)
 
 
@@ -653,11 +722,16 @@ def server_recovery(
         def setting(value):
             return "unknown" if value is None else "on" if value else "off"
 
+        startup = (
+            f"Lima boot registration: {report['lima_boot']} · loaded: {report['lima_service_loaded']}"
+            if "lima_boot" in report
+            else f"Docker Desktop at login: {setting(report['docker_at_login'])}"
+        )
         lines = [
             report["status"],
             f"Restart after power loss: {setting(report['power_restart'])} · FileVault: {setting(report['filevault'])}",
             f"Remote Login: {report['remote_login']} · SSH service: {'loaded' if report['ssh_service_observed'] else 'unconfirmed'}",
-            f"GUI session: {report['gui_session']} · Docker Desktop at login: {setting(report['docker_at_login'])}",
+            f"GUI session: {report['gui_session']} · {startup}",
             {
                 "filevault_off": "FileVault is off. Review disk protection.",
                 "local_unlock": "Arrange for local disk unlock.",
@@ -665,7 +739,7 @@ def server_recovery(
                 "unknown": "Check FileVault and Remote Login manually before restarting.",
             }[report["unlock"]],
         ]
-        if report["docker_at_login"] is not True:
+        if "lima_boot" not in report and report["docker_at_login"] is not True:
             lines.append("Check Docker Desktop > General > Start Docker Desktop when you sign in.")
         if report["power_restart"] != 1:
             lines.append("Preview power recovery with minibox server setup --dry-run.")
@@ -674,3 +748,92 @@ def server_recovery(
         emit(report, json_output, "\n".join(lines))
     if report["status"] == "incomplete":
         raise typer.Exit(1)
+
+
+lima_app = typer.Typer(no_args_is_help=True, help="Experimental loopback-only Lima VM.")
+app.add_typer(lima_app, name="headless", help="Experimental local apps before desktop sign-in.")
+app.add_typer(lima_app, name="lima", hidden=True)
+
+
+@lima_app.callback()
+def select_lima(ctx: typer.Context):
+    token = lima.active.set(True)
+    ctx.call_on_close(lambda: lima.active.reset(token))
+
+
+@lima_app.command("setup")
+def lima_setup(
+    action: str = typer.Argument("status", help="status, create, start, enable or disable"),
+    apply: Apply = False,
+    json_output: Json = False,
+):
+    """Preview or apply VM creation, startup and system boot registration."""
+    with errors(json_output):
+        report = lima.setup(action, apply)
+        lines = [
+            report["status"],
+            f"Lima installed: {report['installed']} · boot support: {report['boot_supported']}",
+            f"VM configured: {report['configured']} · socket present: {report['socket_present']}",
+            f"Boot registration: {report['boot']}",
+        ]
+        if "command" in report:
+            lines.append(" ".join(report["command"]))
+        emit(report, json_output, "\n".join(lines))
+
+
+lima_app.command("deploy")(deploy)
+lima_app.command("list")(list_apps)
+lima_app.command("logs")(logs)
+lima_app.command("stop")(stop)
+lima_app.command("monitor")(server_monitor)
+lima_app.command("recovery")(server_recovery)
+
+
+@app.command("tunnel")
+@lima_app.command("tunnel")
+def tunnel_app(
+    name: str,
+    target: Annotated[str, typer.Option("--server", help="Named SSH target.")],
+    port: Annotated[
+        int | None,
+        typer.Option(min=1024, max=65535, help="Local port, automatically chosen by default."),
+    ] = None,
+    browser: Annotated[
+        bool, typer.Option("--open", help="Open the verified URL in your browser.")
+    ] = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Inspect the app without binding a port.")
+    ] = False,
+    json_output: Json = False,
+):
+    """Access a loopback app through SSH until Ctrl+C."""
+    from . import tunnel
+
+    with errors(json_output):
+        alias = remote.ssh_alias(target)
+        destination = tunnel.destination(target, name)
+        report = {"name": name, "server": target, "remote_port": destination}
+        if dry_run:
+            emit(
+                {**report, "status": "planned", "port": port},
+                json_output,
+                f"Would forward 127.0.0.1:{port or 'auto'} to {target} loopback port {destination}.",
+            )
+            return
+        try:
+            with tunnel.forward(alias, destination, port) as (url, proc):
+                emit(
+                    {**report, "status": "ready", "url": url},
+                    json_output,
+                    f"{name} on {target}  {url}\nKeep this command running. Press Ctrl+C to disconnect.",
+                )
+                if browser:
+                    import webbrowser
+
+                    if not webbrowser.open(url):
+                        err.print("Open the printed URL manually.")
+                proc.wait()
+        except KeyboardInterrupt:
+            return
+    err.print("SSH tunnel disconnected.")
+    raise typer.Exit(1)

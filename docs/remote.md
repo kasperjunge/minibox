@@ -39,7 +39,23 @@ use the Mac's Docker images or registry pulls. Build local tags on the Mac.
 An absolute `--data` directory refers to the Mac. No data directory is uploaded.
 Remote deployments with the same app name replace one another on that server.
 
-Loopback URLs open on the Mac. For private or domain access, follow
+## Open a local app on your laptop
+
+```sh
+minibox tunnel hello --server home --dry-run
+minibox tunnel hello --server home --open
+```
+
+The preview checks the remote inventory. The second command opens the app
+after an HTTP check. Keep it running and press Ctrl+C to disconnect. Omit
+`--open` to print the URL only. Use `--port 9090` for a fixed laptop port.
+With `--json`, read the ready line and keep the process alive.
+
+For a before-login deployment use `minibox headless tunnel hello --server home`.
+The SSH server must allow local forwarding. Other processes on your laptop
+can reach the forwarded port. The app's access settings stay unchanged.
+
+Shared apps keep their existing HTTPS routes. For private or domain access, follow
 [hosting setup](hosting.md) on the Mac and use the same explicit sharing flags.
 
 ## Live acceptance

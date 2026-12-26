@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 
-from . import docker, maintenance, runtime, server
+from . import docker, lima, maintenance, runtime, server
 
 
 def gui_session() -> str:
@@ -63,6 +63,8 @@ def report(action: str, apply: bool) -> dict:
         raise ValueError("Choose status, begin, check or start-docker.")
     if apply and action != "start-docker":
         raise ValueError("--apply only applies to start-docker.")
+    if lima.active.get() and action == "start-docker":
+        raise ValueError("Use minibox lima setup start to start Lima.")
     gui = gui_session()
     started = start_desktop(gui, apply) if action == "start-docker" else None
     encrypted = server.filevault()
@@ -80,7 +82,14 @@ def report(action: str, apply: bool) -> dict:
         "docker_at_login": server.startup(),
         "power_restart": server.power().get("autorestart"),
     }
-    file = runtime.ROOT / "reboot.json"
+    if lima.active.get():
+        result["lima_boot"] = lima.registration()
+        service = f"system/{lima.DAEMON.stem}"
+        result["lima_service_loaded"] = server.read("/bin/launchctl", "print", service).startswith(
+            service + " = {"
+        )
+        result.pop("docker_at_login")
+    file = runtime.ROOT / ("lima-reboot.json" if lima.active.get() else "reboot.json")
     baseline = None
     if action in ("begin", "check"):
         session = server.boot_session()
@@ -110,5 +119,12 @@ def report(action: str, apply: bool) -> dict:
                 for name, project in baseline["projects"].items():
                     if name in projects and projects[name] != project:
                         result["issues"].append(f"{name} was replaced since begin.")
+                if lima.active.get():
+                    if result["lima_boot"] != "registered" or not result["lima_service_loaded"]:
+                        result["issues"].append("Lima boot service is not confirmed loaded.")
+                    if gui != "absent":
+                        result["issues"].append(
+                            "Cannot confirm recovery without a desktop session."
+                        )
                 result["status"] = "incomplete" if result["issues"] else "recovered"
     return result

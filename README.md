@@ -75,21 +75,30 @@ minibox server setup
 minibox server status
 ```
 
-Setup assumes a dedicated Mac. It asks before using sudo to disable idle system
-sleep on AC and enable restart after a power failure. Save the printed undo
-commands. Use `--personal` to leave power settings alone. JSON previews by
-default. `--apply` approves all proposed changes and uses noninteractive sudo
-with `--json`. Check `observed` for the resulting values, including partial failures.
+Choose how you use the Mac in `minibox server setup`.
+
+- **Personal** keeps your power preferences.
+- **Dedicated** proposes disabling idle sleep on AC and restarting after power loss.
+- **Before sign-in** adds an experimental VM for local apps after disk unlock.
+
+Use `--personal`, `--dedicated` or `--before-login` to skip the menu. Without
+a choice, `--dry-run`, `--json` and `--apply` retain the dedicated power profile.
+Preview first. `--apply` approves the selected plan. Save the printed undo commands.
 
 Run `minibox server recovery` to check power recovery, FileVault, Remote Login
 and Docker Desktop startup. Follow the [restart drill](docs/maintenance.md#recovery-after-a-restart)
 to verify all managed apps together. Status reports container state. Verify local URLs on
 the Mac and shared routes from another device after restart.
 
+Preview `minibox server setup --before-login --dry-run` and read the
+[before-login guide](docs/lima.md) for limitations and the live test.
+
 ## Manage from a laptop
 
 [Set up SSH and run remote deployments](docs/remote.md) with an explicit
 `--server` target. Use `minibox server test NAME` to track recovery checks.
+Run `minibox tunnel hello --server home --open` to use a loopback app from
+your laptop until you press Ctrl+C.
 
 ## Maintain and recover
 

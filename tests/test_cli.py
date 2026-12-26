@@ -440,3 +440,52 @@ def test_start_desktop_guards(monkeypatch):
     docker.run.side_effect = ["desktop-linux", '{"Status":"stopped"}', ""]
     assert "started" in reboot.start_desktop("present", True)
     docker.run.assert_called_with("desktop", "start", "--timeout", "90", timeout=100)
+
+
+def test_lima_isolated_and_remote(ssh):
+    cli("init", "hello")
+    desktop = cli("deploy")
+    args = ("lima", "deploy", "--server", "home")
+    assert cli(*args, "--dry-run")["status"] == "planned"
+    guest = cli(*args)
+    assert "minibox lima deploy" in ssh.call_args.args[0][-1]
+    assert guest["project"] != desktop["project"]
+    assert runtime.state("hello")["project"] == desktop["project"]
+    docker.run.side_effect = None
+    docker.run.return_value = ""
+    assert cli("lima", "list")[0]["project"] == guest["project"]
+    cli("lima", "stop", "hello")
+    assert cli("lima", "list") == []
+    assert runtime.state("hello")["project"] == desktop["project"]
+    manifest.write_text("name: hello\naccess: private\nhttps_port: 9443\n")
+    assert "local access" in cli("lima", "deploy", "--share", fail=True)["error"]
+    tailscale.check.assert_not_called()
+
+
+def test_lima_boot_drill(ssh, monkeypatch):
+    from uuid import uuid4
+
+    from minibox import lima, reboot, server
+
+    monkeypatch.setattr(lima, "registration", lambda: "registered")
+    monkeypatch.setattr(reboot, "gui_session", Mock(return_value="present"))
+    monkeypatch.setattr(server, "startup", lambda: False)
+    monkeypatch.setattr(server, "boot_session", Mock(return_value=str(uuid4())))
+    monkeypatch.setattr(server, "read", lambda *args: "")
+    cli("init", "hello")
+    row = cli("lima", "deploy")
+    docker.run.side_effect = None
+    docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
+    args = ("lima", "recovery", "--server", "home")
+    assert cli(*args, "begin")["status"] == "baseline saved"
+    assert not (runtime.ROOT / "reboot.json").exists()
+    server.boot_session.return_value = str(uuid4())
+    assert len(cli(*args, "check", fail=True)["issues"]) == 2
+    monkeypatch.setattr(
+        server, "read", lambda *args: args[-1] + " = {" if args[-1].startswith("system/") else ""
+    )
+    assert "desktop session" in cli(*args, "check", fail=True)["issues"][0]
+    reboot.gui_session.return_value = "unknown"
+    assert cli(*args, "check", fail=True)["status"] == "incomplete"
+    reboot.gui_session.return_value = "absent"
+    assert cli(*args, "check")["status"] == "recovered"

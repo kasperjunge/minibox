@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from uuid import UUID
 
-from . import docker, runtime
+from . import docker, lima, runtime
 
 PMSET = "/usr/bin/pmset"
 POWER = {
@@ -158,6 +158,13 @@ def diagnose(personal: bool = False) -> dict:
             "value": None,
             "message": "Combined app limits exceed Docker memory. Review Resources.",
         }
+    if lima.active.get():
+        checks.pop("docker_at_login")
+        checks["reboot"]["message"] = "Verify recovery before desktop login after disk unlock."
+        if report["docker_error"]:
+            checks.pop("docker")
+        return dict(report, profile="dedicated", checks=checks, changes=changes)
+
     for tool in ("tailscale", "cloudflared"):
         checks[tool] = {
             "status": "info",
@@ -187,3 +194,32 @@ def apply(changes: dict, machine: bool) -> dict:
     if not error and any(verified[key] != change["after"] for key, change in changes.items()):
         error = "Could not verify all power settings. Run server doctor."
     return {"observed": verified, "error": error}
+
+
+def setup_plan(personal: bool) -> dict:
+    report = diagnose(personal)
+    changes = report["changes"]
+    plan = lima.onboarding() if lima.active.get() else None
+    report["deploy_command"] = "minibox headless deploy" if lima.active.get() else "minibox deploy"
+    if plan:
+        report["before_login"] = plan
+        if plan["state"]["socket_present"] and report["docker_error"]:
+            plan["blockers"].append("Check the existing VM with minibox headless setup.")
+    pending = bool(changes or (plan and plan["steps"]))
+    blocked = bool(plan and plan["blockers"])
+    report["status"] = "blocked" if blocked else "planned" if pending else "no_changes"
+    return report
+
+
+def apply_setup(report: dict, machine: bool):
+    """Retain completed steps so a partial failure can be retried."""
+    try:
+        if plan := report.get("before_login"):
+            for step in plan["steps"]:
+                lima.setup(step, True)
+                plan["completed"].append(step)
+        if report["changes"]:
+            report.update(apply(report["changes"], machine))
+        report["status"] = "failed" if report.get("error") else "verified"
+    except (RuntimeError, ValueError, OSError) as exc:
+        report.update(status="failed", error=str(exc))

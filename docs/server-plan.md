@@ -48,3 +48,26 @@ after a restart. Track implementation here. Live validation is a separate milest
 - [x] Inspect the live Mac and preview Docker startup without restarting it.
 - [ ] Run the [restart drill](maintenance.md#recovery-after-a-restart) on an encrypted test Mac.
 - [ ] Evaluate a boot-time runtime after disk unlock and before desktop sign-in.
+
+## 6. Try an isolated boot-time runtime
+
+- [x] Add an experimental [Lima workflow](lima.md) for loopback deployments.
+- [x] Preview VM startup and reversible boot registration without switching Docker contexts.
+- [x] Test runtime isolation, SSH forwarding and pre-login recovery checks offline.
+- [x] Verify setup previews and missing-runtime behavior on macOS.
+- [ ] Run the live drill on a Mac with Lima and FileVault, including registration removal.
+
+## 7. Guide setup by how the Mac is used
+
+- [x] Offer personal, dedicated and experimental before-login choices.
+- [x] Preview dependencies, power and VM steps together. Keep existing apps in place.
+- [x] Test missing tools, declined plans and resuming partial setup offline.
+- [ ] Verify first-time setup and recovery on a dedicated test Mac.
+
+## 8. Use a Mac's loopback apps from a laptop
+
+- [x] Forward a running local app through temporary SSH for both runtimes.
+- [x] Check the HTTP response before opening a browser. Keep shared routes unchanged.
+- [x] Test rejection, cleanup and interruption offline.
+- [x] Verify OpenSSH forwarding and HTTP against an isolated loopback SSH server.
+- [ ] Verify a laptop-to-Mac connection during the before-login drill.

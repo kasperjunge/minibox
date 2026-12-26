@@ -8,11 +8,16 @@ import time
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
+from . import lima
 from .compose import CURL
 
 
 def run(*args: str, timeout: int = 60) -> str:
     env = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
+    if lima.active.get():
+        for key in ("DOCKER_CONTEXT", "DOCKER_TLS", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
+            env.pop(key, None)
+        env["DOCKER_HOST"] = lima.endpoint()
     env["COMPOSE_DISABLE_ENV_FILE"] = "1"
     try:
         proc = subprocess.run(
@@ -34,6 +39,9 @@ def run(*args: str, timeout: int = 60) -> str:
 
 
 def check_local():
+    if lima.active.get():
+        lima.endpoint()
+        return
     endpoint = os.getenv("DOCKER_HOST") or run(
         "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"
     )

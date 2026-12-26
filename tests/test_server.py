@@ -40,7 +40,7 @@ def test_preview_and_decline():
     assert cli("setup", "--personal", "--apply")["changes"] == {}
     assert "error" in cli("setup", "--apply", "--dry-run", fail=True)
     for args in ([], ["--dry-run"]):
-        result = runner.invoke(app, ["server", "setup", *args], input="n\n")
+        result = runner.invoke(app, ["server", "setup", *args], input="2\nn\n")
         assert result.exit_code == 0
         assert ("Apply these" in result.output) == (not args)
     server.subprocess.run.assert_not_called()
@@ -211,3 +211,64 @@ def test_unlock_route(monkeypatch, version, arm, ssh, expected):
     assert reboot.unlock_route(False, ssh) == "filevault_off"
     assert reboot.unlock_route(None, ssh) == "unknown"
     assert reboot.unlock_route(True, ssh) == expected
+
+
+def test_personal_setup_default_and_conflict():
+    result = runner.invoke(app, ["server", "setup"], input="\n")
+    assert result.exit_code == 0
+    assert "Profile: personal" in result.output
+    assert "Apply these" not in result.output
+    assert cli("setup", "--dedicated")["profile"] == "dedicated"
+    assert "personal" in cli("setup", "--personal", "--before-login", fail=True)["error"]
+    server.subprocess.run.assert_not_called()
+
+
+def test_before_login_missing_tools(monkeypatch):
+    from minibox import lima
+
+    monkeypatch.setattr(lima, "registration", lambda: "absent")
+    power = Mock()
+    monkeypatch.setattr(server, "apply", power)
+    args = ("setup", "--before-login")
+    preview = cli(*args, "--dry-run")
+    assert preview["status"] == "blocked"
+    assert preview["before_login"]["steps"] == ["create", "enable"]
+    assert cli(*args, "--apply", fail=True)["status"] == "blocked"
+    power.assert_not_called()
+    server.subprocess.run.assert_not_called()
+    assert not lima.active.get()
+
+
+def test_guided_headless_setup(monkeypatch):
+    from minibox import lima
+
+    state = {
+        "installed": True,
+        "configured": False,
+        "socket_present": False,
+        "boot": "absent",
+        "boot_supported": True,
+    }
+    monkeypatch.setattr(lima, "inspect", lambda: state.copy())
+    monkeypatch.setattr(server.shutil, "which", lambda binary: binary)
+    monkeypatch.setattr(
+        server, "read", lambda *args: READY if args[0] == server.PMSET else "available"
+    )
+    monkeypatch.setattr(lima, "setup", Mock())
+    result = runner.invoke(app, ["server", "setup"], input="3\nn\n")
+    assert result.exit_code == 0
+    lima.setup.assert_not_called()
+    args = ("setup", "--before-login", "--apply")
+    lima.setup.side_effect = [None, RuntimeError("registration failed")]
+    report = cli(*args, fail=True)
+    assert report["before_login"]["completed"] == ["create"]
+    assert "registration failed" in report["error"]
+    state.update(configured=True, socket_present=True)
+    lima.setup.side_effect = None
+    report = cli(*args)
+    assert report["before_login"]["completed"] == ["enable"]
+    assert report["deploy_command"] == "minibox headless deploy"
+    state.update(boot="registered")
+    assert cli(*args)["status"] == "no_changes"
+    assert lima.setup.call_count == 3
+    assert not lima.active.get()
