@@ -236,6 +236,8 @@ def open_app(name: str, dry_run: DryRun = False, json_output: Json = False):
         row = next((r for r in runtime.listing() if r["name"] == name), None)
         if row is None:
             raise ValueError(f"No deployment named {name}. Run 'minibox status'.")
+        if "compose_service" in row:
+            raise ValueError("Use the existing Compose route. The listed URL is for health checks.")
         runtime.check_engine(row)
         if row["status"] != "running":
             raise RuntimeError(f"{name} is not running. Check 'minibox logs {name}'.")
@@ -294,7 +296,7 @@ def list_apps(
                 row["name"],
                 row["status"],
                 row["access"],
-                f"{used}{row['budget_mb']} MiB",
+                f"{used}{row['budget_mb']} MiB" if row["budget_mb"] else f"{used}uncapped",
                 row["url"],
             )
         out.print(table)

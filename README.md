@@ -150,6 +150,26 @@ Exit codes are 0 for success, 1 for a failed operation or check, and 2 for
 command syntax errors. Check the report for advisory findings, incomplete
 setup tasks and pending DNS verification even when the command succeeds.
 
+## Already running Docker Compose?
+
+Keep the existing containers, writable volumes and routes. On the host,
+link a service for status, logs and health checks. Use its Compose project
+and service names if they differ from the Minibox name.
+
+```sh
+minibox server compose notes --project tools --service notes --health-path /health --dry-run --json
+minibox server compose notes --project tools --service notes --health-path /health --apply
+minibox check notes
+minibox logs notes
+```
+
+The service needs one running container with a single TCP port published
+on IPv4 loopback. Choose a safe GET path returning 2xx without credentials.
+The displayed URL is the health endpoint. `external` means Minibox does
+not manage or verify the audience. Strict monitoring with `--no-public`
+flags this uncertainty. Use Compose to update or stop the service.
+`minibox server compose notes --remove --apply` only forgets the link.
+
 ## Choose who gets in
 
 Want the timer on your laptop? Keep it local. [Set up SSH](docs/remote.md)

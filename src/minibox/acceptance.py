@@ -43,6 +43,12 @@ def check(
         raise ValueError("No matching deployment.")
     if project is not None and row["project"] != project:
         raise RuntimeError("Deployment changed. Repeat the check on the current deployment.")
+    if "compose_service" in row:
+        if passed is not None or reset or begin_reboot:
+            raise ValueError("Manual deployment evidence is unavailable for Compose links.")
+        if runtime.health(row) != "running":
+            raise RuntimeError("Compose health check failed.")
+        return {**row, "http": "passed", "steps": {}, "passed": []}
     runtime.check_engine(row)
     http = "untested"
     if row["status"] == "running" and row["access"] in ("local", "private"):

@@ -94,6 +94,8 @@ def deployments(apps: list[dict], width: int) -> Table | Text:
         color = {"running": "green", "degraded": "yellow"}.get(status, "dim")
         used = row["used_mb"]
         memory = f"{used if used is not None else '—'} / {row['budget_mb']} MiB"
+        if not row["budget_mb"]:
+            memory = f"{used} MiB / uncapped" if used is not None else "uncapped"
         if width < 56:
             if compact:
                 compact.append("\n")

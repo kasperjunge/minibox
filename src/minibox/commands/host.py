@@ -114,9 +114,8 @@ def server_summary(report: dict) -> str:
         lines.append(report["docker_error"])
     for row in report["apps"]:
         used = f"{row['used_mb']} / " if row["used_mb"] is not None else ""
-        lines.append(
-            f"{row['name']}  {row['status']}  {row['access']}  {used}{row['budget_mb']} MiB limit"
-        )
+        limit = f"{row['budget_mb']} MiB limit" if row["budget_mb"] else "uncapped"
+        lines.append(f"{row['name']}  {row['status']}  {row['access']}  {used}{limit}")
         if row.get("url"):
             lines.append(f"  {row['url']}")
     if not report["apps"]:
@@ -474,3 +473,35 @@ def register(app: typer.Typer) -> None:
         help="Configure hosts, monitoring and recovery.",
         epilog="For experimental before-login hosting see minibox headless --help.",
     )
+
+
+@server_app.command("compose")
+def server_compose(
+    name: str,
+    project: str | None = None,
+    service: str | None = None,
+    health_path: Annotated[
+        str, typer.Option(help="Read-only loopback GET path returning HTTP 2xx.")
+    ] = "/",
+    remove: Annotated[
+        bool, typer.Option("--remove", help="Forget the link without stopping Compose.")
+    ] = False,
+    dry_run: DryRun = False,
+    apply: Apply = False,
+    json_output: Json = False,
+):
+    """Link one running Compose service for status, health and logs. Preview unless --apply."""
+    from .. import linked
+
+    with errors(json_output):
+        validate_mode(dry_run, apply)
+        if remove and (project is not None or service is not None or health_path != "/"):
+            raise ValueError("Remove by registration name alone.")
+        with runtime.lock() if apply else nullcontext():
+            report = linked.register(
+                name, project or name, service or name, health_path, remove, apply
+            )
+        text = f"{name} · {report['status']} · Compose retains lifecycle and storage"
+        if not remove:
+            text += f"\n{report['project']} · {report['url']} · HTTP passed"
+        emit(report, json_output, text)

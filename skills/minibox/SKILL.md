@@ -1,6 +1,6 @@
 ---
 name: minibox
-description: Use Minibox to host a project on a Mac mini, plan or resume Mac server setup from a Minibox checklist, manage local or SSH deployments, or diagnose Minibox Docker, Tailscale, Cloudflare and DNS issues. Use for requests like “host this on my Mac mini” or “why can't I reach my Minibox app?”
+description: Use Minibox to host a project on a Mac mini, plan or resume Mac server setup from a Minibox checklist, migrate existing Docker Compose services, manage local or SSH deployments, or diagnose Minibox Docker, Tailscale, Cloudflare and DNS issues. Use for requests like “host this on my Mac mini” or “why can't I reach my Minibox app?”
 ---
 
 # Minibox
@@ -52,6 +52,49 @@ For a requested first demo, use `minibox init --template focus` in a fresh
 directory named `focus` after checking the name is unused. Follow the preview
 and deployment steps below. Verify with `minibox check focus` and offer
 `minibox open focus` on the Mac. Leave sharing and power changes optional.
+
+## Migrate existing services
+
+1. **Inventory on the host.** Compare `minibox list --json` with
+   `docker compose ls` and running containers by Compose project and service.
+   Existing Homedeploy apps may already be managed. Keep their state and
+   mounts in place. Never fabricate Minibox state or move a live volume.
+2. **Trace each service.** Inspect selected metadata for image, user, ports,
+   mounts and write modes, restart policy, resource limits and dependencies.
+   Check the source Compose file, launcher, backups, reverse proxies, tunnels
+   and scheduled jobs. Avoid dumping environment values, tokens or logs.
+   A loopback binding can still sit behind an external route.
+3. **Establish a baseline.** Check a documented read-only health endpoint
+   on loopback. A 404 at `/` can be normal for a token-based app. Distinguish
+   liveness from database, calendar or other integration readiness. Never
+   create a booking or push a commit as a test without authorization.
+4. **Check fit before deploying.** Native apps need the image constraints
+   below. Writable SQLite, repository storage, named volumes, outbound API
+   calls, fixed host ports and custom runtime settings can block conversion.
+   A successful dry run alone cannot prove compatibility. Keep incompatible
+   services online. Prefer an in-place Compose link for these workloads.
+   Never trade persistence, authentication or isolation for a passing check.
+5. **Link in place when appropriate.** On the host, preview with
+   `minibox server compose NAME --project PROJECT --service SERVICE --health-path PATH --dry-run --json`.
+   Project and service default to NAME. Use one running container with one
+   loopback TCP binding and a non-secret GET path returning 2xx. Verify the
+   endpoint and project, then replace `--dry-run` with `--apply`. This writes
+   only a registration. Run `minibox status`, `minibox check NAME` and
+   `minibox check --strict --require NAME`. Compare container identity, mounts
+   and bindings. Check the scheduled sample too, since it may run a different
+   installation. Compose retains updates, backups and lifecycle. External
+   access is unknown. To roll back, preview `minibox server compose NAME --remove`
+   and add `--apply` to unlink. Skip the native cutover steps for linked apps.
+6. **Stage and verify.** For a compatible app, use a unique local name, the
+   deployment preview below and an isolated copy of any input. Compare
+   content, access and restart behavior with the baseline. Never run two
+   writers on live data or duplicate jobs, notifications or webhooks.
+7. **Cut over and report.** Confirm the intended audience and downtime.
+   Preserve the old configuration and a verified application-consistent
+   backup. Switch one service at a time, verify from the intended client
+   and check monitoring. On failure restore the previous route and service,
+   accounting for intervening writes. Report what moved, what still runs
+   under Compose, rollback steps and checks still outstanding.
 
 ## Prepare the app
 

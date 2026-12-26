@@ -82,6 +82,8 @@ def observe(plan: Plan) -> Observations:
     certificate = (Path.home() / ".cloudflared/cert.pem").is_file() if plan.domain else None
     evidence = {}
     for app in host.engine.apps:
+        if app.access == "external":
+            continue
         if app.project is None:
             raise ValueError(f"Missing deployment ID for {app.name}.")
         progress = acceptance.load_progress({"name": app.name, "project": app.project})
@@ -241,14 +243,20 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
         key = f"app.{name}"
         add(
             key,
-            f"{name} · {'tunnel' if app.access in ('public', 'protected') else 'gateway'} health",
+            f"{name} · Compose health"
+            if app.access == "external"
+            else f"{name} · {'tunnel' if app.access in ('public', 'protected') else 'gateway'} health",
             app.running,
-            f"Inspect minibox logs {name} and minibox logs {name} --gateway.",
+            f"Inspect minibox logs {name}."
+            if app.access == "external"
+            else f"Inspect minibox logs {name} and minibox logs {name} --gateway.",
             requires=("apps.first",),
         )
     for app in apps:
         name = app.name
         key = f"app.{name}"
+        if app.access == "external":
+            continue
         progress = facts.evidence.get(app.project, Evidence())
         for step, instruction in acceptance.steps_for(app.access).items():
             if step in ("headless", "docker", "reboot") and not plan.recovery:

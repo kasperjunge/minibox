@@ -11,6 +11,7 @@ from . import (
     checkup,
     docker,
     lima,
+    linked,
     maintenance,
     reboot,
     remote,
@@ -51,6 +52,15 @@ class Destination:
             flags = ["--gateway"] if gateway else []
             return remote.call(self.alias, "logs", f"--lines={lines}", *flags, "--", name)
         docker.capacity()
+        row = next(
+            (r for r in runtime.states() if r["name"] == name and "compose_service" in r), None
+        )
+        if row:
+            if gateway:
+                raise ValueError("Compose links have no Minibox gateway.")
+            live = linked.resolve(row)
+            result = docker.run("logs", "--tail", str(lines), live["id"], merge_stderr=True)
+            return {"name": name, "lines": result.splitlines()}
         result = runtime.compose(
             runtime.state(name),
             "logs",

@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from . import bundle, cloudflare, docker, lima, tailscale
+from . import bundle, cloudflare, docker, lima, linked, tailscale
 from .compose import CURL, render
 from .config import NAME, App, load, mount
 
@@ -61,7 +61,8 @@ def state(name: str) -> dict:
 
 
 def states() -> list[dict]:
-    return [state(p.parent.name) for p in sorted(apps_dir().glob("*/state.json"))]
+    native = [state(p.parent.name) for p in sorted(apps_dir().glob("*/state.json"))]
+    return native if lima.active.get() else native + linked.rows(ROOT)
 
 
 def project_dir(row: dict) -> Path:
@@ -97,6 +98,14 @@ def discard_pending(name: str) -> bool:
 
 
 def stop(name: str, *, dry_run: bool = False) -> dict:
+    if (
+        not lima.active.get()
+        and re.fullmatch(NAME, name)
+        and (ROOT / "compose" / f"{name}.json").exists()
+    ):
+        raise ValueError(
+            "Compose owns this service. Use server compose NAME --remove to unlink only."
+        )
     pending = directory(name) / "pending.json"
     staged = json.loads(pending.read_text()) if pending.exists() else None
     active = state(name) if staged is None or (directory(name) / "state.json").exists() else None
@@ -160,6 +169,8 @@ def plan(
     existing = None
     for other in states():
         if other["name"] == app.name:
+            if "compose_service" in other:
+                raise ValueError("Name reserved by a linked Compose service.")
             existing = other
             check_engine(other)
             if any(row[k] != other[k] for k in ("manifest", "access", "domain", "https_port")):
@@ -307,6 +318,17 @@ def listing(stats: bool = False) -> list[dict]:
     rows = states()
     usage = docker.memory() if stats else {}
     for row in rows:
+        if "compose_service" in row:
+            try:
+                live_service = linked.resolve(row)
+                row["status"] = "running"
+                row["budget_mb"] = live_service["budget_mb"]
+                row["used_mb"] = (
+                    round(usage.get(live_service["container"], 0), 1) if stats else None
+                )
+            except (OSError, RuntimeError, ValueError):
+                row.update(status="degraded", used_mb=None)
+            continue
         ok = all(f"{row['project']} {service} running" in live for service in ("app", "gateway"))
         row["status"] = "running" if ok else "degraded"
         if stats:
@@ -324,6 +346,10 @@ def health(row: dict) -> str:
     if row["status"] != "running":
         return row["status"]
     try:
+        if "compose_service" in row:
+            linked.resolve(row)
+            linked.probe(row)
+            return "running"
         check_engine(row)
         if row["domain"]:
             result = compose(row, "ps", "--format", "{{.Health}}", "gateway")

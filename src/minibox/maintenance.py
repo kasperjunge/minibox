@@ -42,6 +42,8 @@ def monitor_issues(
     for missing in sorted(set(required) - {app.name for app in engine.apps}):
         issues.append(f"{missing} missing")
     for app in engine.apps:
+        if no_public and app.access == "external":
+            issues.append(f"{app.name} external access unverified")
         if no_public and app.access == "public":
             issues.append(f"{app.name} is public")
         if not app.running:

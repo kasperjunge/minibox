@@ -12,7 +12,7 @@ from . import lima
 from .compose import CURL
 
 
-def run(*args: str, timeout: int = 60) -> str:
+def run(*args: str, timeout: int = 60, merge_stderr: bool = False) -> str:
     env = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
     if lima.active.get():
         for key in ("DOCKER_CONTEXT", "DOCKER_TLS", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
@@ -25,7 +25,8 @@ def run(*args: str, timeout: int = 60) -> str:
             check=False,
             env=env,
             stdin=subprocess.DEVNULL,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE,
             text=True,
             timeout=timeout,
         )
@@ -34,7 +35,7 @@ def run(*args: str, timeout: int = 60) -> str:
     except subprocess.TimeoutExpired as e:
         raise RuntimeError(f"Docker {args[0]} timed out. Check Docker Desktop.") from e
     if proc.returncode:
-        raise RuntimeError(proc.stderr.strip()[-1000:] or f"Docker {args[0]} failed.")
+        raise RuntimeError((proc.stderr or "").strip()[-1000:] or f"Docker {args[0]} failed.")
     return proc.stdout.strip()
 
 
