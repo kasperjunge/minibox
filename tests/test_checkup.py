@@ -279,3 +279,20 @@ def test_check_preserves_checkup_json_and_exit_code():
         result = runner.invoke(app, ["check", "--json"])
         assert result.exit_code == int(fail)
         assert json.loads(result.output) == report(fail=fail)
+
+
+def test_light_overview_and_single_setup_sample(monkeypatch):
+    row = deployment(project="hd-blog-12345678")
+    runtime.listing.return_value = [row]
+    monkeypatch.setattr(runtime, "state", Mock(side_effect=AssertionError))
+    server.overview(stats=True)
+    docker.wait_local.assert_not_called()
+    server.read.assert_called()
+    assert not any(c.args[0] == "tailscale" for c in server.read.call_args_list)
+    runtime.listing.reset_mock()
+    docker.capacity.reset_mock()
+    assert setup_report("--dry-run")["next"]["app"] == "blog"
+    runtime.listing.assert_called_once()
+    docker.capacity.assert_called_once()
+    docker.wait_local.assert_called_once()
+    assert not any(c.args[0] == "tailscale" for c in server.read.call_args_list)

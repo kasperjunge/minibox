@@ -1,6 +1,6 @@
 """Summarize live app checks and read-only hosting advice."""
 
-from . import maintenance, server
+from . import health, maintenance, server
 
 LABELS = {
     "sleep": "Idle sleep",
@@ -11,23 +11,29 @@ LABELS = {
 
 
 def collect(personal: bool) -> dict:
-    host = server.diagnose(personal, probe=True)
-    audit = maintenance.audit()
+    return evaluate(
+        server.observe_host(probe=True), server.observe_startup(), maintenance.audit(), personal
+    )
+
+
+def evaluate(
+    state: health.Host, startup: health.Startup, audit: health.Audit, personal: bool
+) -> dict:
+    host = health.diagnose(state, startup, personal)
+    engine = state.engine
     issues = []
     review = []
     manual = ["Verify app recovery after the next planned restart."]
-    if host["docker_error"]:
+    if not engine.ready:
         issues.append("Docker unavailable. Check the engine and local Docker context.")
-    elif host["limits_mb"] > host["docker_mb"]:
+    elif not engine.fits:
         issues.append("App limits exceed Docker memory. Reduce limits or increase VM memory.")
-    if host["disk_free_gib"] < 5:
+    if state.disk_free_gib < 5:
         issues.append("Low disk space. Keep at least 5 GiB free on the home volume.")
-    for row in host["apps"]:
-        if row["status"] != "running" and not host["docker_error"]:
-            issues.append(
-                f"{row['name']} failed its local check. Inspect the app and gateway logs."
-            )
-    if any(row["access"] != "local" for row in host["apps"]):
+    for app in engine.apps:
+        if engine.ready and not app.running:
+            issues.append(f"{app.name} failed its local check. Inspect the app and gateway logs.")
+    if any(app.access != "local" for app in engine.apps):
         manual.append("Shared routes untested. Verify access from another device.")
     for key, label in LABELS.items():
         check = host["checks"].get(key)

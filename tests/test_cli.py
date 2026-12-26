@@ -324,8 +324,9 @@ def test_monitor(monkeypatch):
         "domain": None,
         "local_port": 8080,
         "project": "hd-demo-12345678",
+        "budget_mb": 128,
     }
-    monkeypatch.setattr(runtime, "listing", lambda: [row])
+    monkeypatch.setattr(runtime, "listing", lambda stats=False: [row])
     monkeypatch.setattr(maintenance, "ping", Mock())
     args = ("server", "monitor", "--heartbeat", "--min-free-gib", "0")
     assert cli(*args, "--require", "demo")["heartbeat_sent"]

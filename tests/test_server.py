@@ -104,7 +104,7 @@ def test_startup_and_status(tmp_path, monkeypatch):
     settings.write_text("invalid")
     assert server.startup() is None
     runtime.listing.return_value = [
-        {"name": "app", "budget_mb": 128, "used_mb": 42, "status": "running"}
+        {"name": "app", "access": "local", "budget_mb": 128, "used_mb": 42, "status": "running"}
     ]
     assert cli("status")["apps"][0]["used_mb"] == 42
     runtime.listing.assert_called_with(True)

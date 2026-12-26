@@ -7,7 +7,7 @@ from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import docker, runtime, server
+from . import health, runtime, server
 
 
 def ping(endpoint: str | None = None):
@@ -31,28 +31,29 @@ def ping(endpoint: str | None = None):
         raise RuntimeError("Heartbeat failed. Check MINIBOX_HEARTBEAT_URL and HTTPS.") from exc
 
 
-def monitor(min_free: int, no_public: bool, heartbeat: bool, required: list[str]) -> dict:
-    free = shutil.disk_usage(Path.home()).free / 2**30
+def monitor_issues(
+    engine: health.DockerState, free: float, min_free: int, no_public: bool, required: list[str]
+) -> list[str]:
     issues = []
-    apps = []
     if free < min_free:
         issues.append("Low disk space")
-    try:
-        docker.capacity()
-        rows = runtime.listing()
-    except (OSError, RuntimeError) as exc:
-        issues.append(str(exc))
-        rows = [dict(row, status="unknown") for row in runtime.states()]
-    for missing in sorted(set(required) - {row["name"] for row in rows}):
+    if not engine.ready:
+        issues.append(engine.error or "Docker unavailable")
+    for missing in sorted(set(required) - {app.name for app in engine.apps}):
         issues.append(f"{missing} missing")
-    for row in rows:
-        name = row["name"]
-        if no_public and row["access"] == "public":
-            issues.append(f"{name} is public")
-        status = runtime.health(row)
-        if status != "running":
-            issues.append(f"{name} {status}")
-        apps.append({"name": name, "access": row["access"], "status": status})
+    for app in engine.apps:
+        if no_public and app.access == "public":
+            issues.append(f"{app.name} is public")
+        if not app.running:
+            issues.append(f"{app.name} {app.status}")
+    return issues
+
+
+def monitor(min_free: int, no_public: bool, heartbeat: bool, required: list[str]) -> dict:
+    free = shutil.disk_usage(Path.home()).free / 2**30
+    engine = server.observe_docker(probe=True)
+    issues = monitor_issues(engine, free, min_free, no_public, required)
+    apps = [app.summary() for app in engine.apps]
     sent = False
     if heartbeat and not issues:
         try:

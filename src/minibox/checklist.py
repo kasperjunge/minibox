@@ -1,12 +1,13 @@
 """Recompute readiness on each visit. Only manual evidence survives a failed probe."""
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from . import acceptance, maintenance, runtime, server
+from . import acceptance, health, maintenance, runtime, server
 from .config import flat_yaml
 
 TITLES = {
@@ -52,15 +53,52 @@ def preferences(saved: dict) -> Plan:
     return Plan.model_validate({"profile": saved.get("profile", "personal"), **goals})
 
 
+@dataclass(frozen=True)
+class Evidence:
+    passed: frozenset[str] = frozenset()
+    reboot_pending: bool = False
+
+
+@dataclass(frozen=True)
+class Observations:
+    host: health.Host
+    startup: health.Startup
+    audit: health.Audit
+    evidence: dict[str, Evidence]
+    connected: bool | None = None
+    certificate: bool | None = None
+
+
+def observe(plan: Plan) -> Observations:
+    host = server.observe_host(probe=True)
+    startup = server.observe_startup()
+    connected = None
+    if plan.private and startup.tailscale:
+        try:
+            status = json.loads(server.read("tailscale", "status", "--json"))
+            connected = status["BackendState"] == "Running"
+        except (ValueError, KeyError, TypeError):
+            pass
+    certificate = (Path.home() / ".cloudflared/cert.pem").is_file() if plan.domain else None
+    evidence = {}
+    for app in host.engine.apps:
+        if app.project is None:
+            raise ValueError(f"Missing deployment ID for {app.name}.")
+        progress = acceptance.load_progress({"name": app.name, "project": app.project})
+        evidence[app.project] = Evidence(frozenset(progress["passed"]), bool(progress.get("boot")))
+    return Observations(host, startup, maintenance.audit(), evidence, connected, certificate)
+
+
 def collect(profile: str | None = None, plan: Plan | None = None, *, dry_run: bool = False) -> dict:
     with runtime.lock():
         path = runtime.ROOT / "setup.json"
         saved = saved_state()
         plan = plan or preferences(saved)
-        profile = profile or plan.profile
+        if profile is not None:
+            plan = plan.model_copy(update={"profile": profile})
+        profile = plan.profile
         goals = plan.model_dump(exclude={"profile"})
-        host = server.diagnose(profile == "personal", probe=True)
-        tasks, review = build(host, maintenance.audit(), plan)
+        tasks, review = build(observe(plan), plan)
         completed = [task["id"] for task in tasks if task["status"] == "done"]
         snapshot = {"profile": profile, "goals": goals, "completed": completed}
         if not dry_run and snapshot != saved:
@@ -79,7 +117,7 @@ def collect(profile: str | None = None, plan: Plan | None = None, *, dry_run: bo
         }
 
 
-def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
+def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
     tasks = []
     done = set()
 
@@ -100,8 +138,10 @@ def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
             }
         )
 
-    checks = host["checks"]
-    if host["profile"] == "dedicated":
+    engine = facts.host.engine
+    audit = facts.audit
+    checks, _ = health.startup_checks(facts.startup, plan.profile == "personal")
+    if plan.profile == "dedicated":
         for key, title in (
             ("sleep", "Prevent idle sleep on AC"),
             ("autorestart", "Restart after power loss"),
@@ -124,17 +164,17 @@ def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
     add(
         "docker.ready",
         "Docker and Compose ready",
-        not host["docker_error"],
+        engine.ready,
         "Start Docker Desktop and run minibox check on the host.",
     )
     add(
         "docker.capacity",
         "App limits fit Docker memory",
-        host["docker_mb"] is not None and host["limits_mb"] <= host["docker_mb"],
+        engine.fits,
         "Review Docker resources and app limits.",
         requires=("docker.ready",),
     )
-    if host["profile"] == "personal":
+    if plan.profile == "personal":
         if checks["docker_at_login"]["value"] is not True:
             review.append(checks["docker_at_login"]["message"])
     else:
@@ -159,20 +199,13 @@ def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
         add(
             "private.cli",
             "Tailscale CLI installed",
-            checks["tailscale"]["value"],
+            facts.startup.tailscale,
             "Install Tailscale, enable its CLI and connect the Mac to your tailnet.",
         )
-        connected = None
-        if checks["tailscale"]["value"]:
-            try:
-                status = json.loads(server.read("tailscale", "status", "--json"))
-                connected = status["BackendState"] == "Running"
-            except (ValueError, KeyError, TypeError):
-                pass
         add(
             "private.connected",
             "Connected to Tailscale",
-            connected,
+            facts.connected,
             "Check tailscale status and sign in to the intended tailnet.",
             requires=("private.cli",),
         )
@@ -181,13 +214,13 @@ def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
         add(
             "domain.cli",
             "Cloudflare tunnel CLI installed",
-            checks["cloudflared"]["value"],
+            facts.startup.cloudflared,
             "Install cloudflared on the hosting Mac.",
         )
         add(
             "domain.certificate",
             "Cloudflare login certificate present",
-            (Path.home() / ".cloudflared/cert.pem").is_file(),
+            facts.certificate,
             "Use cloudflared tunnel login for the intended zone. Verify the hostname and audience separately.",
             requires=("domain.cli",),
         )
@@ -198,43 +231,43 @@ def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
     add(
         "apps.first",
         "Deploy a first app",
-        bool(host["apps"]),
+        bool(engine.apps),
         "Choose a project or starter. Preview with minibox deploy --dry-run --json before deploying.",
         requires=("docker.capacity",),
     )
-    apps = sorted(host["apps"], key=lambda a: a["name"])
+    apps = sorted(engine.apps, key=lambda a: a.name)
     for app in apps:
-        name = app["name"]
+        name = app.name
         key = f"app.{name}"
         add(
             key,
-            f"{name} · {'tunnel' if app['access'] in ('public', 'protected') else 'gateway'} health",
-            app["status"] == "running",
+            f"{name} · {'tunnel' if app.access in ('public', 'protected') else 'gateway'} health",
+            app.running,
             f"Inspect minibox logs {name} and minibox logs {name} --gateway.",
             requires=("apps.first",),
         )
     for app in apps:
-        name = app["name"]
+        name = app.name
         key = f"app.{name}"
-        progress = acceptance.load_progress(runtime.state(name))
-        for step, instruction in acceptance.steps_for(app["access"]).items():
+        progress = facts.evidence.get(app.project, Evidence())
+        for step, instruction in acceptance.steps_for(app.access).items():
             if step in ("headless", "docker", "reboot") and not plan.recovery:
                 continue
             if step == "reboot":
                 instruction = (
                     "Boot session saved. After the planned reboot, verify the app responds."
-                    if progress.get("boot")
+                    if progress.reboot_pending
                     else f"Run minibox server test {name} --begin-reboot before a planned reboot. Check the app afterwards."
                 )
             add(
                 f"{key}.{step}",
                 f"{name} · {TITLES[step]}",
-                step in progress["passed"],
+                step in progress.passed,
                 f"{instruction} After verifying, record with minibox server test {name} --pass {step}.",
                 "manual",
                 (key,),
             )
-            tasks[-1].update(app=name, project=progress["project"], step=step)
+            tasks[-1].update(app=name, project=app.project, step=step)
     return tasks, review
 
 
