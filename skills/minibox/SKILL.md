@@ -1,6 +1,6 @@
 ---
 name: minibox
-description: Use Minibox to host a project on a Mac mini, prepare the Mac as a server, manage local or SSH deployments, or diagnose Minibox Docker, Tailscale, Cloudflare and DNS issues. Use for requests like “host this on my Mac mini” or “why can't I reach my Minibox app?”
+description: Use Minibox to host a project on a Mac mini, plan or resume Mac server setup from a Minibox checklist, manage local or SSH deployments, or diagnose Minibox Docker, Tailscale, Cloudflare and DNS issues. Use for requests like “host this on my Mac mini” or “why can't I reach my Minibox app?”
 ---
 
 # Minibox
@@ -22,11 +22,16 @@ Keep diagnostics read-only unless the user also wants a fix.
 
 ## Prepare a server when requested
 
-Run `minibox server doctor --json`. On the hosting Mac preview
-`minibox server setup --personal --dry-run --json` to preserve power settings.
-Use `--dedicated` instead for always-on AC power. Review changes and keep undo
-commands. Apply only authorized changes with the same profile and `--apply`
-in place of `--dry-run`. Recheck readiness after setup.
+For guided onboarding, plan imports or resuming setup, follow
+[the setup workflow](references/setup.md). Inspect the saved checklist with
+`minibox setup resume --dry-run --json` first. Work through authorized tasks,
+recheck outcomes and leave explicit handoffs for manual tests. Use
+`minibox setup guide` when the user wants to answer in their own terminal.
+
+Check `minibox setup --help` for preview support. If the installed CLI lacks
+it and this skill lives in a trusted Minibox checkout, use
+`uv run --project REPO_ROOT minibox` in place of `minibox` on that machine.
+For SSH, verify the host CLI supports the same workflow before proceeding.
 
 Docker Desktop may need sign-in after a reboot. Offer `--before-login` only
 for experimental loopback hosting with Lima. Explain VM home-directory read

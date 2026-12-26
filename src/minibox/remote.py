@@ -211,11 +211,19 @@ def acceptance_progress(row: dict, reset: bool = False) -> dict:
     return {"project": row["project"], "passed": []}
 
 
-def acceptance(name: str, passed: str | None, reset: bool, begin_reboot: bool = False) -> dict:
+def acceptance(
+    name: str,
+    passed: str | None,
+    reset: bool,
+    begin_reboot: bool = False,
+    project: str | None = None,
+) -> dict:
     docker.capacity()
     row = next((r for r in runtime.listing() if r["name"] == name), None)
     if not row:
         raise ValueError("No matching deployment.")
+    if project is not None and row["project"] != project:
+        raise RuntimeError("Deployment changed. Repeat the check on the current deployment.")
     runtime.check_engine(row)
     http = "untested"
     if row["status"] == "running" and row["access"] in ("local", "private"):

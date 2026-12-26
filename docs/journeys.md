@@ -31,7 +31,7 @@ from the right device. A running container alone cannot confirm public access.
   profile, resume per-deployment acceptance tests and expose the next task in JSON.
 - [x] **2. Guided onboarding.** Ask about goals, generate relevant tasks for
   SSH, private sharing, domains and recovery, and import/export preferences.
-- [ ] **3. Agent-led setup.** Teach the skill to resume the plan, preview
+- [x] **3. Agent-led setup.** Teach the skill to resume the plan, preview
   scoped changes, handle authorization, verify and hand back manual steps.
 - [ ] **4. Landing page.** Propose GitHub Pages at `minibox.kasperjunge.com`.
   Show Mochi, a real deployment, four starting points and self-guided or AI setup.

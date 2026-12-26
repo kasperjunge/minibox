@@ -52,7 +52,7 @@ def preferences(saved: dict) -> Plan:
     return Plan.model_validate({"profile": saved.get("profile", "personal"), **goals})
 
 
-def collect(profile: str | None = None, plan: Plan | None = None) -> dict:
+def collect(profile: str | None = None, plan: Plan | None = None, *, dry_run: bool = False) -> dict:
     with runtime.lock():
         path = runtime.ROOT / "setup.json"
         saved = saved_state()
@@ -63,10 +63,11 @@ def collect(profile: str | None = None, plan: Plan | None = None) -> dict:
         tasks, review = build(host, maintenance.audit(), plan)
         completed = [task["id"] for task in tasks if task["status"] == "done"]
         snapshot = {"profile": profile, "goals": goals, "completed": completed}
-        if snapshot != saved:
+        if not dry_run and snapshot != saved:
             runtime.write(path, snapshot)
         remaining = [t for t in tasks if t["status"] != "done"]
         return {
+            "dry_run": dry_run,
             "profile": profile,
             "goals": goals,
             "status": "incomplete" if remaining else "complete",
@@ -111,7 +112,7 @@ def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
                 title,
                 None if check["status"] == "unknown" else check["status"] == "ok",
                 check["message"]
-                + " Preview with minibox server setup --dedicated --dry-run --json.",
+                + f" Preview with minibox server setup --dedicated --only {key} --dry-run --json.",
             )
     review = []
     if checks["filevault"]["value"] is not True:
@@ -233,6 +234,7 @@ def build(host: dict, audit: dict, plan: Plan) -> tuple[list[dict], list[str]]:
                 "manual",
                 (key,),
             )
+            tasks[-1].update(app=name, project=progress["project"], step=step)
     return tasks, review
 
 
@@ -243,6 +245,8 @@ def summary(report: dict, next_only: bool) -> str:
     ]
     goals = [key for key, enabled in report["goals"].items() if enabled]
     lines.append("Goals · " + ", ".join(["hosting", *goals]))
+    if report.get("dry_run"):
+        lines.insert(0, "Preview only · checklist unchanged")
     if report["reopened"]:
         lines.append("Reopened since last check · " + ", ".join(report["reopened"]))
     if not next_only:

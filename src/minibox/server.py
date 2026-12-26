@@ -198,8 +198,12 @@ def apply(changes: dict, machine: bool) -> dict:
     return {"observed": verified, "error": error}
 
 
-def setup_plan(personal: bool) -> dict:
+def setup_plan(personal: bool, only: str | None = None) -> dict:
     report = diagnose(personal)
+    if only is not None:
+        if report["checks"][only]["status"] == "unknown":
+            raise ValueError(f"Cannot verify {only}. Review Energy settings on the Mac.")
+        report["changes"] = {k: v for k, v in report["changes"].items() if k == only}
     changes = report["changes"]
     plan = lima.onboarding() if lima.active.get() else None
     report["deploy_command"] = "minibox headless deploy" if lima.active.get() else "minibox deploy"

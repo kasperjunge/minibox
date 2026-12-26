@@ -148,7 +148,9 @@ def test_setup_evidence_follows_deployment_and_health():
     runtime.listing.return_value = [row]
     runtime.project_dir(row).mkdir(parents=True)
     runtime.write(runtime.directory("blog") / "state.json", row)
-    assert setup_report()["next"]["verification"] == "manual"
+    task = setup_report()["next"]
+    assert task["verification"] == "manual"
+    assert (task["app"], task["project"], task["step"]) == ("blog", row["project"], "headless")
     for step in ("headless", "docker"):
         remote.acceptance("blog", step, False)
     assert "--begin-reboot" in setup_report()["next"]["instruction"]
@@ -248,3 +250,23 @@ def test_recovery_optional_access_still_required(tmp_path, monkeypatch):
     assert result["next"]["id"] == "app.blog.private"
     assert "app.blog.reboot" not in {t["id"] for t in result["tasks"]}
     assert setup_report()["next"]["id"] == "app.blog.private"
+
+
+def test_preview_preserves_preferences_and_reopened_tasks(tmp_path, monkeypatch):
+    snapshot = tmp_path / "setup.json"
+    assert setup_report("--dry-run")["dry_run"]
+    assert not snapshot.exists()
+    setup_report("--dedicated")
+    original = snapshot.read_bytes()
+    monkeypatch.setattr(server, "power", lambda: {"sleep": 10, "autorestart": 1})
+    plan = tmp_path / "preview.yaml"
+    plan.write_text("profile: personal\nrecovery: false\n")
+    preview = setup_report("--plan", str(plan), "--dry-run")
+    assert preview["profile"] == "personal" and not preview["goals"]["recovery"]
+    assert setup_report("next", "--dry-run")["reopened"] == ["power.sleep"]
+    assert snapshot.read_bytes() == original
+    assert setup_report("resume")["reopened"] == ["power.sleep"]
+    assert not setup_report()["reopened"]
+    for flags in (["guide"], ["--export", str(tmp_path / "export.yaml")]):
+        assert runner.invoke(app, ["setup", "--dry-run", *flags]).exit_code == 1
+    assert not (tmp_path / "export.yaml").exists()

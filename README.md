@@ -88,8 +88,15 @@ mkdir -p ~/.agents/skills
 ln -sh "$PWD/skills/minibox" ~/.agents/skills/minibox
 ```
 
-In a new session, try “Use $minibox to preview hosting this project on my
-Mac mini. Keep it local and show me the plan.”
+In a new session, try “Use $minibox to resume setup on my Mac mini.
+Check what already works, preview power changes and tell me which steps
+need my help. Keep my apps local.”
+
+The agent uses the saved checklist, verifies changes and leaves manual
+tests pending until someone confirms the result. To inspect a proposed plan
+without saving it, run `minibox setup --plan plan.yaml --dry-run --json`.
+On the host, `minibox server setup --dedicated --only sleep --dry-run --json`
+previews just idle sleep. Substitute `autorestart` for power recovery.
 
 ## Dashboard
 

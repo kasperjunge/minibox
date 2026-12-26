@@ -272,3 +272,28 @@ def test_guided_headless_setup(monkeypatch):
     assert cli(*args)["status"] == "no_changes"
     assert lima.setup.call_count == 3
     assert not lima.active.get()
+
+
+@pytest.mark.parametrize("only", ["sleep", "autorestart"])
+def test_scoped_power_setup(only, monkeypatch):
+    args = ("setup", "--dedicated", "--only", only)
+    preview = cli(*args, "--dry-run")
+    assert list(preview["changes"]) == [only]
+    server.subprocess.run.assert_not_called()
+    target = preview["changes"][only]["after"]
+
+    def apply(command, **kwargs):
+        assert command[1:] == ["-n", server.PMSET, "-c", only, str(target)]
+        monkeypatch.setattr(server, "power", lambda: {"sleep": 20, "autorestart": 0, only: target})
+
+    server.subprocess.run.side_effect = apply
+    assert cli(*args, "--apply")["observed"] == {only: target}
+    assert cli(*args, "--apply")["status"] == "no_changes"
+    server.subprocess.run.assert_called_once()
+
+
+def test_scoped_setup_rejects_unknown_or_incompatible_profiles(monkeypatch):
+    monkeypatch.setattr(server, "power", dict)
+    for flags in ([], ["--personal"], ["--dedicated", "--before-login"], ["--dedicated"]):
+        assert "error" in cli("setup", *flags, "--only", "sleep", "--apply", fail=True)
+    server.subprocess.run.assert_not_called()

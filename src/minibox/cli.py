@@ -530,6 +530,10 @@ def setup(
     dedicated: Annotated[
         bool, typer.Option("--dedicated", help="Include dedicated server power checks.")
     ] = False,
+    dry_run: Annotated[
+        bool,
+        typer.Option("--dry-run", help="Preview without saving checklist progress or preferences."),
+    ] = False,
     plan: Annotated[
         Path | None, typer.Option(help="Import checklist preferences from local YAML.")
     ] = None,
@@ -543,6 +547,8 @@ def setup(
     from . import checklist
 
     with errors(json_output):
+        if dry_run and (action == "guide" or export is not None):
+            raise ValueError("Use --dry-run without guide or --export.")
         if personal and dedicated:
             raise ValueError("Choose either --personal or --dedicated.")
         profile = "personal" if personal else "dedicated" if dedicated else None
@@ -561,10 +567,12 @@ def setup(
                 raw = stream.read(16385)
             chosen = checklist.parse(raw)
         if target is None:
-            report = checklist.collect(profile, chosen)
+            report = checklist.collect(profile, chosen, dry_run=dry_run)
         else:
             flags = [f"--{profile}"] if profile else []
             payload = b""
+            if dry_run:
+                flags.append("--dry-run")
             if chosen:
                 flags.append("--plan=-")
                 payload = yaml.safe_dump(chosen.model_dump(), sort_keys=False).encode()
@@ -708,6 +716,10 @@ def server_setup(
     dedicated: Annotated[
         bool, typer.Option("--dedicated", help="Plan always-on power settings.")
     ] = False,
+    only: Annotated[
+        Literal["sleep", "autorestart"] | None,
+        typer.Option(help="Limit dedicated setup to one AC setting."),
+    ] = None,
     before_login: Annotated[
         bool,
         typer.Option(
@@ -724,13 +736,15 @@ def server_setup(
     with errors(json_output):
         if dry_run and apply:
             raise ValueError("Choose either --dry-run or --apply.")
+        if only and (not dedicated or before_login):
+            raise ValueError("Use --only with --dedicated and without --before-login.")
         if personal and (dedicated or before_login):
             raise ValueError("Choose a personal or dedicated setup.")
         if not any((personal, dedicated, before_login, dry_run, apply, json_output)):
             personal, before_login = choose_setup()
         if before_login:
             select_lima(ctx)
-        report = server.setup_plan(personal)
+        report = server.setup_plan(personal, only)
         plan = report.get("before_login")
         if not json_output:
             show_setup(report)
@@ -778,6 +792,9 @@ def server_add(name: str, alias: str, json_output: Json = False):
 def server_test(
     name: str,
     target: Target = None,
+    project: Annotated[
+        str | None, typer.Option(help="Require the deployment ID from the original check.")
+    ] = None,
     passed: Annotated[
         str | None, typer.Option("--pass", help="Record a successful manual check.")
     ] = None,
@@ -796,13 +813,15 @@ def server_test(
             raise ValueError("Choose one of --reset, --begin-reboot or --pass.")
         if target is not None:
             flags = ["--reset"] if reset else []
+            if project is not None:
+                flags.append(f"--project={project}")
             if begin_reboot:
                 flags.append("--begin-reboot")
             if passed is not None:
                 flags.append(f"--pass={passed}")
             report = remote.call(target, "server", "test", *flags, "--", name)
         else:
-            report = remote.acceptance(name, passed, reset, begin_reboot)
+            report = remote.acceptance(name, passed, reset, begin_reboot, project)
         lines = [
             f"{name} · {report['status']} · {report['url']}",
             f"Loopback HTTP: {report['http']} · manual checks",

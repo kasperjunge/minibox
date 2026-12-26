@@ -228,7 +228,9 @@ def test_remote_acceptance(ssh):
     docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
     args = ("server", "test", "hello", "--server", "home")
     assert cli("list", "--server", "home")[0]["status"] == "running"
-    assert cli(*args, "--pass", "headless")["passed"] == ["headless"]
+    assert "changed" in cli(*args, "--project", "stale", "--pass", "headless", fail=True)["error"]
+    assert cli(*args)["passed"] == []
+    assert cli(*args, "--project", row["project"], "--pass", "headless")["passed"] == ["headless"]
     assert cli(*args)["passed"] == ["headless"]
     assert cli(*args)["http"] == "passed"
     assert cli(*args, "--reset")["passed"] == []
@@ -546,6 +548,9 @@ def test_remote_setup_checklist(ssh, monkeypatch):
     assert result["server"] == "home" and result["profile"] == "dedicated"
     assert cli("setup", "next", "--server", "home")["next"]["id"] == "apps.first"
     Path("setup-plan.yaml").write_text("profile: personal\nrecovery: false\n")
+    preview = cli("setup", "--server", "home", "--plan", "setup-plan.yaml", "--dry-run")
+    assert preview["dry_run"] and preview["profile"] == "personal"
+    assert cli("setup", "--server", "home")["profile"] == "dedicated"
     result = cli("setup", "--server", "home", "--plan", "setup-plan.yaml", "--export", "copy.yaml")
     assert result["profile"] == "personal" and not result["goals"]["recovery"]
     assert "setup-plan.yaml" not in ssh.call_args.args[0][-1]
