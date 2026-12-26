@@ -9,14 +9,37 @@ import yaml
 from pydantic import ValidationError
 from rich.console import Console
 
-from .. import lima
+from .. import lima, remote
 
 out = Console(highlight=False, markup=False)
 err = Console(stderr=True, highlight=False, markup=False)
 Json = Annotated[bool, typer.Option("--json", help="Write machine-readable JSON.")]
+
+
+def resolve_target(ctx: typer.Context, value: str | None) -> str | None:
+    if ctx.find_root().obj["local"]:
+        if value is not None:
+            raise typer.BadParameter("Choose either --local or --server.")
+        return None
+    if value is not None:
+        return value
+    try:
+        return remote.default_server()
+    except (ValueError, OSError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
 Target = Annotated[
-    str | None, typer.Option("--server", help="Named SSH target. Defaults to this Mac.")
+    str | None,
+    typer.Option("--server", callback=resolve_target, help="Override the saved default server."),
 ]
+
+
+def require_local(ctx: typer.Context):
+    if resolve_target(ctx, None):
+        raise ValueError(
+            "This operation runs on this Mac only. Use minibox --local or connect to the host."
+        )
 
 
 Personal = Annotated[bool, typer.Option("--personal", help="Keep existing power preferences.")]

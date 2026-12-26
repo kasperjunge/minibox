@@ -19,6 +19,7 @@ from .. import (
     runtime,
     schedule,
     server,
+    tailscale,
 )
 from ..targets import Destination
 from .common import (
@@ -33,6 +34,7 @@ from .common import (
     err,
     errors,
     out,
+    require_local,
     require_preview,
     select_lima,
     validate_mode,
@@ -40,6 +42,7 @@ from .common import (
 
 
 def ssh(
+    ctx: typer.Context,
     name: Annotated[str | None, typer.Argument(help="Saved server name.")] = None,
     target: Annotated[str | None, typer.Option("--server", help="Alternative to NAME.")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview without connecting.")] = False,
@@ -47,6 +50,8 @@ def ssh(
 ):
     """Open an SSH shell on a saved Mac. Omit NAME for a single server. Use --dry-run with --json."""
     with errors(json_output):
+        if ctx.find_root().obj["local"]:
+            raise ValueError("An SSH connection requires a remote server. Omit --local.")
         if name is not None and target is not None:
             raise ValueError("Use either NAME or --server, not both.")
         server_name, alias = remote.shell_target(name if name is not None else target)
@@ -169,7 +174,9 @@ def server_doctor(personal: Personal = False, target: Target = None, json_output
     """Inspect host readiness without changing settings."""
     with errors(json_output):
         report = Destination(target).diagnose(personal)
-        emit(report, json_output, server_summary(report))
+        if target:
+            report["server"] = target
+        emit(report, json_output, (f"Server {target}\n" if target else "") + server_summary(report))
 
 
 def show_setup(report: dict):
@@ -231,6 +238,7 @@ def server_setup(
 ):
     """Preview host settings. Use --apply to make changes."""
     with errors(json_output):
+        require_local(ctx)
         validate_mode(dry_run, apply)
         if only and (not dedicated or before_login):
             raise ValueError("Use --only with --dedicated and without --before-login.")
@@ -261,6 +269,39 @@ def server_setup(
                 out.print("Test startup with minibox headless recovery begin after deploying.")
     if report.get("error"):
         raise typer.Exit(1)
+
+
+@server_app.command("discover")
+def server_discover(json_output: Json = False):
+    """List Macs on your Tailscale account without opening SSH connections."""
+    with errors(json_output):
+        rows = tailscale.discover()
+        lines = [f"{row['host']}  {'online' if row['online'] else 'offline'}" for row in rows]
+        emit(rows, json_output, "\n".join(lines) or "No other Macs found on your account.")
+
+
+@server_app.command("list")
+def server_list(json_output: Json = False):
+    """List saved SSH aliases and the active default."""
+    with errors(json_output):
+        default = remote.default_server()
+        servers = {name: remote.ssh_alias(name) for name in remote.saved_servers()}
+        lines = [f"Default: {default or 'this Mac'}", *(f"{k}  {v}" for k, v in servers.items())]
+        emit({"default": default, "servers": servers}, json_output, "\n".join(lines))
+
+
+@server_app.command("use")
+def server_use(
+    name: Annotated[str | None, typer.Argument()] = None,
+    local: Annotated[bool, typer.Option("--local")] = False,
+    json_output: Json = False,
+):
+    """Select a saved server for the dashboard and --server commands. Use --local to clear."""
+    with errors(json_output):
+        if (name is None) != local:
+            raise ValueError("Choose a saved NAME or --local.")
+        remote.use(name)
+        emit({"default": name}, json_output, f"Default: {name or 'this Mac'}")
 
 
 @server_app.command("add")
@@ -353,10 +394,15 @@ def server_audit(json_output: Json = False, target: Target = None):
 
 @server_app.command("cleanup")
 def server_cleanup(
-    name: str, dry_run: DryRun = False, apply: Apply = False, json_output: Json = False
+    ctx: typer.Context,
+    name: str,
+    dry_run: DryRun = False,
+    apply: Apply = False,
+    json_output: Json = False,
 ):
     """Preview removal of one interrupted staging project."""
     with errors(json_output):
+        require_local(ctx)
         validate_mode(dry_run, apply)
         report = recovery.cleanup(name, apply)
         emit(report, json_output, f"{report.get('project', name)}  {report['status']}")
@@ -364,6 +410,7 @@ def server_cleanup(
 
 @server_app.command("schedule")
 def server_schedule(
+    ctx: typer.Context,
     action: str = typer.Argument("status", help="status, install or remove"),
     minutes: Annotated[int, typer.Option(min=1, max=1440)] = 5,
     required: Annotated[list[str] | None, typer.Option("--require")] = None,
@@ -376,6 +423,7 @@ def server_schedule(
 ):
     """Preview or manage a login-session monitor. Use --apply to install or remove."""
     with errors(json_output):
+        require_local(ctx)
         validate_mode(dry_run, apply)
         if action == "status" and (apply or dry_run):
             raise ValueError("Use --apply or --dry-run with install or remove.")
@@ -454,12 +502,12 @@ def register(app: typer.Typer) -> None:
         "status",
         rich_help_panel=HOST,
         short_help="See host resources, apps and URLs. Use --watch for live updates.",
-        epilog="Use minibox top for the compact local dashboard.",
+        epilog="Use minibox top for the compact dashboard.",
     )(server_status)
     app.command(
         "check",
         rich_help_panel=HOST,
-        short_help="Check this Mac or a named app.",
+        short_help="Check the selected Mac or a named app.",
         epilog="Use minibox doctor for Docker tools. Run check NAME --manual for acceptance tests.",
     )(check)
     app.command("connect", rich_help_panel=HOST, short_help="Open an SSH shell on a saved Mac.")(
@@ -477,6 +525,7 @@ def register(app: typer.Typer) -> None:
 
 @server_app.command("compose")
 def server_compose(
+    ctx: typer.Context,
     name: str,
     project: str | None = None,
     service: str | None = None,
@@ -494,6 +543,7 @@ def server_compose(
     from .. import linked
 
     with errors(json_output):
+        require_local(ctx)
         validate_mode(dry_run, apply)
         if remove and (project is not None or service is not None or health_path != "/"):
             raise ValueError("Remove by registration name alone.")

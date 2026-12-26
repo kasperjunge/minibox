@@ -9,7 +9,17 @@ import typer
 from typer.core import TyperGroup
 
 from .commands import apps, backups, headless, host, setup
-from .commands.common import HOST, Apply, DryRun, Json, Target, errors, out, validate_mode
+from .commands.common import (
+    HOST,
+    Apply,
+    DryRun,
+    Json,
+    Target,
+    errors,
+    out,
+    resolve_target,
+    validate_mode,
+)
 
 
 class MiniboxGroup(TyperGroup):
@@ -44,12 +54,16 @@ app = typer.Typer(
 @app.callback()
 def main(
     ctx: typer.Context,
+    local: Annotated[
+        bool, typer.Option("--local", help="Ignore the saved default for this invocation.")
+    ] = False,
     json_output: Json = False,
     no_mascot: Annotated[
         bool, typer.Option("--no-mascot", help="Hide Mochi on the dashboard.")
     ] = False,
 ):
-    """Show a local dashboard when no command is given."""
+    """Show the dashboard for the selected Mac."""
+    ctx.ensure_object(dict)["local"] = local
     ctx.ensure_object(dict)["mascot"] = not no_mascot
     if ctx.invoked_subcommand is not None:
         if json_output:
@@ -57,17 +71,20 @@ def main(
             raise typer.Exit(2)
         return
 
-    show_dashboard(json_output, mascot=not no_mascot)
+    show_dashboard(ctx, json_output, mascot=not no_mascot)
 
 
-def show_dashboard(json_output: bool, *, mascot: bool, interval: int | None = None):
+def show_dashboard(
+    ctx: typer.Context, json_output: bool, *, mascot: bool, interval: int | None = None
+):
     from . import dashboard
 
     with errors(json_output):
+        target = resolve_target(ctx, None)
         if interval and not json_output and out.is_terminal and not out.is_dumb_terminal:
-            dashboard.watch(out, interval, mascot=mascot)
+            dashboard.watch(out, interval, mascot=mascot, target=target)
             return
-        report = dashboard.snapshot()
+        report = dashboard.selected_snapshot(target)
         if json_output:
             typer.echo(json.dumps(report))
         else:
@@ -95,8 +112,8 @@ def top(
     no_mascot: Annotated[bool, typer.Option("--no-mascot", help="Hide Mochi.")] = False,
     json_output: Json = False,
 ):
-    """Refresh the local dashboard until Ctrl+C. Pipes and --json get one snapshot."""
-    show_dashboard(json_output, mascot=ctx.obj["mascot"] and not no_mascot, interval=interval)
+    """Refresh the selected dashboard until Ctrl+C. Pipes and --json get one snapshot."""
+    show_dashboard(ctx, json_output, mascot=ctx.obj["mascot"] and not no_mascot, interval=interval)
 
 
 # Registration order determines the order of the public help panels.

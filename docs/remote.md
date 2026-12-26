@@ -1,5 +1,10 @@
 # Manage a Mac from a laptop
 
+With the Minibox skill, ask "Connect this laptop to my Mac mini and make
+it my default." For manual setup, start with `minibox server list` for saved
+aliases. `minibox server discover` lists other Macs on your Tailscale account
+without contacting them. Online status alone does not verify SSH or Minibox.
+
 Install the same minibox revision on both machines. Start Docker Desktop on the Mac.
 Choose a recognizable computer name in System Settings → General → About.
 [Connect both devices to Tailscale](https://tailscale.com/docs/install/mac)
@@ -23,6 +28,19 @@ minibox server doctor --server home
 minibox status --server home
 ```
 
+## Choose a default
+
+After verifying the host, run `minibox server use home`. Check with
+`minibox server list` and `minibox`. The dashboard and commands supporting
+`--server`, including deploy previews and deploys, now use home.
+Registration alone leaves the default unchanged.
+
+- Override with `minibox status --server NAME` or `minibox --local status`.
+- Clear the default with `minibox server use --local`.
+- SSH sessions ignore the saved default. For host-only actions such as
+  `stop`, `watch` and `server compose`, connect to the host first.
+  Use `minibox tunnel NAME --open` for a remote loopback app.
+
 Run `minibox connect home` or `minibox connect --server home` in a terminal.
 With one saved server, `minibox connect` is enough. Type `exit` to return.
 The shell uses the same trusted host and key as deployments with agent,
@@ -44,9 +62,9 @@ The Mac's loopback URLs are omitted. Use the tunnel command in the details
 of a local app. Linked Compose services keep their existing routes. Shared
 links open from the laptop and still depend on its network and identity.
 
-## Deploy from a laptop
+## Deploy from the laptop
 
-From an app directory, preview and deploy. Omitting `--server` runs locally.
+From an app directory, preview and deploy to the same target.
 
 ```sh
 minibox deploy --server home --dry-run --json

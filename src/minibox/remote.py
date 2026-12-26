@@ -30,6 +30,39 @@ def add(name: str, alias: str) -> dict:
     return {"name": name, "alias": alias}
 
 
+def saved_servers() -> list[str]:
+    return sorted(
+        p.parent.name
+        for p in (runtime.ROOT / "servers").glob("*/target.json")
+        if p.is_file() and re.fullmatch(NAME, p.parent.name)
+    )
+
+
+def use(name: str | None) -> None:
+    with runtime.lock():
+        path = runtime.ROOT / "default-server.json"
+        if name is None:
+            path.unlink(missing_ok=True)
+        else:
+            runtime.write(path, {"name": name, "alias": ssh_alias(name)})
+
+
+def default_server() -> str | None:
+    # SSH requests must terminate here even when this host is also a client.
+    if os.getenv("MINIBOX_LOCAL") == "1" or os.getenv("SSH_CONNECTION"):
+        return None
+    try:
+        saved = json.loads((runtime.ROOT / "default-server.json").read_text())
+    except FileNotFoundError:
+        return None
+    if not (isinstance(saved, dict) and isinstance(saved.get("name"), str) and saved["name"]):
+        raise ValueError("Invalid default. Run minibox server use --local to clear it.")
+    name = saved["name"]
+    if ssh_alias(name) != saved.get("alias"):
+        raise ValueError("Default SSH alias changed. Verify it and run minibox server use again.")
+    return name
+
+
 def ssh_alias(name: str) -> str:
     file = target(name) / "target.json"
     if not file.is_file():
@@ -53,11 +86,9 @@ SSH = ["ssh", "-T", *SSH_OPTIONS]
 
 def shell_target(name: str | None) -> tuple[str, str]:
     if name is None:
-        servers = sorted(
-            file.parent.name
-            for file in (runtime.ROOT / "servers").glob("*/target.json")
-            if file.is_file() and re.fullmatch(NAME, file.parent.name)
-        )
+        name = default_server()
+    if name is None:
+        servers = saved_servers()
         if not servers:
             raise ValueError("No saved servers. Run 'minibox server add NAME ALIAS' first.")
         if len(servers) > 1:
@@ -88,7 +119,7 @@ def shell(alias: str) -> None:
 
 def call(alias: str, *args: str, payload: bytes = b""):
     """Run on an already resolved SSH alias."""
-    command = 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" '
+    command = 'MINIBOX_LOCAL=1 PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" '
     if activity.agent_requested():
         command += "MINIBOX_ACTOR=agent "
     if lima.active.get():

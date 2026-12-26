@@ -96,7 +96,12 @@ mkdir -p ~/.agents/skills
 ln -sh "$PWD/skills/minibox" ~/.agents/skills/minibox
 ```
 
-In a new session, try “Use $minibox to resume setup on my Mac mini.
+To pair a laptop, ask "Use $minibox to connect this laptop to my Mac mini
+and make it my default server." The agent checks Tailscale, SSH and Docker.
+Once paired, run `minibox` for the remote dashboard or `minibox --local`
+for this Mac. See [remote setup](docs/remote.md) for manual steps.
+
+On the hosting Mac, try “Use $minibox to resume setup on my Mac mini.
 Check what already works, preview power changes and tell me which steps
 need my help. Keep my apps local.”
 

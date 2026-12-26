@@ -2,7 +2,10 @@
 
 ## Resume before proposing work
 
-1. Confirm the hosting Mac from context. Run `minibox setup --dry-run --json`.
+1. Confirm the hosting Mac with `minibox server list --json`. For this Mac,
+   use `minibox --local setup --dry-run --json` and keep the global `--local`
+   flag for subsequent host commands. For a saved Mac, start with
+   `minibox setup --server ALIAS --dry-run --json`.
    Append `--server ALIAS` for the chosen remote Mac on every setup, server
    doctor, server recovery and manual check command. Check the returned server.
    `minibox setup power` is host-only. A laptop must never receive the Mac's

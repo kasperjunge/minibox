@@ -161,3 +161,23 @@ def test_next_action_uses_observations_only(report):
     report.update(docker_error=None, disk_free_gib=3)
     report["apps"].pop()
     assert dashboard.snapshot()["next"]["command"] == "minibox check"
+
+
+def test_dashboard_on_selected_mac(report, monkeypatch):
+    from minibox import remote
+
+    remote.add("home", "mini")
+    remote.use("home")
+    snapshot = dashboard.snapshot()
+    call = Mock(return_value=snapshot)
+    monkeypatch.setattr(remote, "call", call)
+    result = runner.invoke(app, ["--json"])
+    data = json.loads(result.output)
+    assert data["server"] == "home"
+    assert data["next"]["command"] == "minibox tunnel blog --open"
+    call.assert_called_once_with("mini", "top")
+    assert "Server home" in runner.invoke(app, []).output
+    assert "Server home" in runner.invoke(app, ["top"]).output
+    assert "Server home" not in runner.invoke(app, ["--local"]).output
+    monkeypatch.setenv("SSH_CONNECTION", "present")
+    assert "Server home" not in runner.invoke(app, []).output

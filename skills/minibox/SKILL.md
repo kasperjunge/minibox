@@ -1,6 +1,6 @@
 ---
 name: minibox
-description: Use Minibox to host a project on a Mac mini, plan or resume Mac server setup from a Minibox checklist, migrate existing Docker Compose services, manage local or SSH deployments, or diagnose Minibox Docker, Tailscale, Cloudflare and DNS issues. Use for requests like “host this on my Mac mini” or “why can't I reach my Minibox app?”
+description: Use Minibox to connect a laptop to a Mac mini, select a default server, host a project on a Mac mini, plan or resume Mac server setup from a Minibox checklist, migrate existing Docker Compose services, manage local or SSH deployments, or diagnose Minibox Docker, Tailscale, Cloudflare and DNS issues. Use for requests like "connect my MacBook to my mini" or "host this on my Mac mini".
 ---
 
 # Minibox
@@ -19,14 +19,15 @@ recent activity. Monitor times show when checks ran.
 
 ## Identify the host
 
-- Without `--server`, commands act on this computer. Check the intended host
-  with `minibox status --json`.
-  Include `--server ALIAS` consistently for a saved remote Mac.
-- For a new remote target, use the same Minibox revision on both ends and
-  an existing trusted SSH alias with batch login. Register it with
-  `minibox server add ALIAS SSH_ALIAS`. Verify host keys before trusting them.
-- To install from a trusted Minibox checkout, run `uv tool install --python 3.13 .`
-  at its root. The hosting Mac needs Docker Desktop for ordinary deployments.
+- For client setup, pairing or remote Docker failures, follow
+  [Connect a laptop](references/client.md). Do the setup for the user.
+  A laptop only needs Minibox and SSH to manage an existing host.
+- Read `minibox server list --json` first. The dashboard and commands with
+  `--server` honor the saved default. Pin the intended Mac for changes with
+  `--server ALIAS` or put `--local` before the command for this computer.
+  Keep the same explicit target through preview, execution and verification.
+- Install from a trusted checkout with `uv tool install --python 3.13 .`.
+  The hosting Mac needs Docker Desktop for ordinary deployments.
 
 ## Prepare a server when requested
 

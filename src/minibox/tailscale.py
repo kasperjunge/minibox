@@ -1,6 +1,7 @@
 """Manage one Tailscale Serve HTTPS listener without resetting other routes."""
 
 import json
+import re
 import subprocess
 from urllib.parse import urlsplit
 
@@ -21,6 +22,25 @@ def _run(*args: str) -> str:
         raise RuntimeError(
             "Tailscale command failed. Check 'tailscale status' and enable HTTPS in your tailnet."
         ) from exc
+
+
+def discover() -> list[dict]:
+    """Return only same-account Macs. Peer names are untrusted input."""
+    try:
+        status = json.loads(_run("status", "--json"))
+        if status["BackendState"] != "Running":
+            raise RuntimeError("Connect Tailscale before discovering Macs.")
+        owner = status["Self"]["UserID"]
+        rows = []
+        for peer in (status["Peer"] or {}).values():
+            if not owner or peer.get("UserID") != owner or peer.get("OS") != "macOS":
+                continue
+            host = peer["DNSName"].split(".")[0]
+            if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,62}", host):
+                rows.append({"host": host, "online": peer["Online"] is True})
+        return sorted(rows, key=lambda row: row["host"])
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise RuntimeError("Cannot read Macs from Tailscale status.") from exc
 
 
 def _target(port: int) -> str:

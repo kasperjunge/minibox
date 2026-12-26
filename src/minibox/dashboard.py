@@ -10,7 +10,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from . import server
+from . import remote, server
 from .config import default_manifest
 
 
@@ -30,8 +30,32 @@ def snapshot() -> dict:
     return report
 
 
+def selected_snapshot(target: str | None) -> dict:
+    if target is None:
+        return snapshot()
+    report = dict(remote.call(remote.ssh_alias(target), "top"), server=target)
+    if not SNAPSHOT_FIELDS.issubset(report):
+        raise RuntimeError("Update Minibox on the server to show its dashboard.")
+    report["next"] = next_action(report)
+    return report
+
+
+SNAPSHOT_FIELDS = {
+    "apps",
+    "model",
+    "chip",
+    "cpu_percent",
+    "memory_percent",
+    "memory_mb",
+    "uptime_seconds",
+    "docker_error",
+    "disk_free_gib",
+    "disk_total_gib",
+}
+
+
 def next_action(report: dict) -> dict[str, str]:
-    """Suggest one local action without probing apps or refreshing setup."""
+    """Suggest one action without probing apps or refreshing setup."""
     apps = report["apps"]
     if report["docker_error"]:
         return {"reason": "Check Docker Desktop", "command": "minibox check"}
@@ -43,6 +67,13 @@ def next_action(report: dict) -> dict[str, str]:
             }
     if report["disk_free_gib"] < 5:
         return {"reason": "Low disk space", "command": "minibox check"}
+    if report.get("server"):
+        if len(apps) == 1 and apps[0]["access"] == "local":
+            return {
+                "reason": "Open through SSH",
+                "command": f"minibox tunnel {apps[0]['name']} --open",
+            }
+        return {"reason": "See server details", "command": "minibox status"}
     if not apps:
         if default_manifest().is_file():
             return {"reason": "Preview this project", "command": "minibox deploy --dry-run --json"}
@@ -125,7 +156,11 @@ def panel(out: Console, report: dict, *, mascot: bool) -> Panel:
     else:
         portrait = None
     header.add_column()
-    host = " · ".join(filter(None, (report["model"], report["chip"]))) or "Local host"
+    host = " · ".join(filter(None, (report["model"], report["chip"]))) or (
+        "Remote host" if report.get("server") else "Local host"
+    )
+    if report.get("server"):
+        host = f"Server {report['server']} · {host}"
     info = Text(host, style="bold")
     info.append(f"\nUptime {uptime(report['uptime_seconds'])}", style="dim")
     if report["docker_error"]:
@@ -166,12 +201,12 @@ def show(out: Console, report: dict, *, mascot: bool) -> None:
     out.print(hint, style="dim")
 
 
-def watch(out: Console, interval: int, *, mascot: bool) -> None:
+def watch(out: Console, interval: int, *, mascot: bool, target: str | None = None) -> None:
     try:
         with Live(console=out, auto_refresh=False, screen=True) as live:
             while True:
                 start = time.monotonic()
-                view = panel(out, snapshot(), mascot=mascot)
+                view = panel(out, selected_snapshot(target), mascot=mascot)
                 hint = Text(f"  Live · {interval}s · Ctrl+C to exit", style="dim")
                 live.update(Group(view, hint), refresh=True)
                 time.sleep(max(0, interval - (time.monotonic() - start)))

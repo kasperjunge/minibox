@@ -166,12 +166,17 @@ def ssh(monkeypatch):
         assert args[0] == "ssh" and args[-2] == "mini"
         assert "-oStrictHostKeyChecking=yes" in args
         command = shlex.split(args[-1])
+        assert command.pop(0) == "MINIBOX_LOCAL=1"
         actor = "agent" if command[1] == "MINIBOX_ACTOR=agent" else None
         if actor:
             command.pop(1)
         assert command[1] == "minibox"
         result = runner.invoke(
-            app, command[2:], input=input, env={"MINIBOX_ACTOR": actor}, catch_exceptions=False
+            app,
+            command[2:],
+            input=input,
+            env={"MINIBOX_ACTOR": actor, "MINIBOX_LOCAL": "1"},
+            catch_exceptions=False,
         )
         return subprocess.CompletedProcess(args, result.exit_code, result.stdout_bytes)
 
@@ -894,3 +899,77 @@ def test_dashboard_ssh_failure_never_uses_local_data(ssh, monkeypatch):
     with pytest.raises(RuntimeError, match="category"):
         Destination("home").dashboard_logs("demo", False)
     ui.snapshot.assert_not_called()
+
+
+def test_saved_default_and_overrides(ssh):
+    assert cli("server", "list") == {"default": None, "servers": {"home": "mini"}}
+    assert cli("server", "use", "home") == {"default": "home"}
+    assert cli("server", "list")["default"] == "home"
+    cli("server", "add", "other", "second")
+    assert cli("connect", "--dry-run")["server"] == "home"
+    assert cli("connect", "other", "--dry-run")["server"] == "other"
+    docker.run.side_effect = None
+    docker.run.return_value = ""
+    assert cli("--local", "list") == []
+    ssh.assert_not_called()
+    assert cli("list") == []
+    ssh.assert_called_once()
+    assert "Unknown" in cli("list", "--server", "missing", fail=True)["error"]
+    assert "Unknown" in cli("server", "use", "missing", fail=True)["error"]
+    assert cli("server", "list")["default"] == "home"
+    assert cli("server", "use", "--local") == {"default": None}
+    assert cli("list") == []
+    ssh.assert_called_once()
+
+
+def test_default_remote_deployment_and_local_guards(ssh):
+    cli("server", "use", "home")
+    cli("init", "hello")
+    assert cli("deploy", "--dry-run")["server"] == "home"
+    assert runtime.states() == []
+    row = cli("deploy")
+    assert row["server"] == "home"
+    docker.run.side_effect = None
+    docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
+    assert cli("logs", "hello")["lines"] == []
+    assert cli("tunnel", "hello", "--dry-run")["server"] == "home"
+    for args in [("stop", "hello"), ("open", "hello"), ("watch",), ("server", "compose", "hello")]:
+        assert "--local" in cli(*args, "--dry-run", fail=True)["error"]
+    assert cli("--local", "stop", "hello", "--dry-run")["name"] == "hello"
+
+
+def test_invalid_default_never_runs_locally(ssh):
+    cli("server", "use", "home")
+    runtime.write(runtime.ROOT / "servers/home/target.json", {"alias": "changed"})
+    for args in [[], ["list"], ["deploy", "--dry-run"]]:
+        result = runner.invoke(app, [*args, "--json"])
+        assert result.exit_code and "alias changed" in json.loads(result.stdout)["error"]
+    docker.run.side_effect = None
+    docker.run.return_value = ""
+    assert cli("--local", "list") == []
+    cli("server", "use", "--local")
+    ssh.assert_not_called()
+
+
+def test_discovery_only_lists_own_macs(monkeypatch):
+    peer = {"UserID": 1, "OS": "macOS", "Online": True, "DNSName": "mini"}
+    status = {
+        "BackendState": "Running",
+        "Self": {"UserID": 1},
+        "Peer": {
+            "a": peer,
+            "b": dict(peer, UserID=2),
+            "c": dict(peer, OS="iOS"),
+            "d": dict(peer, DNSName="office", Online=False),
+            "e": dict(peer, DNSName="-unsafe"),
+        },
+    }
+    run = Mock(return_value=json.dumps(status))
+    monkeypatch.setattr(tailscale, "_run", run)
+    assert cli("server", "discover") == [
+        {"host": "mini", "online": True},
+        {"host": "office", "online": False},
+    ]
+    run.assert_called_once_with("status", "--json")
+    run.return_value = "{}"
+    assert "Tailscale" in cli("server", "discover", fail=True)["error"]

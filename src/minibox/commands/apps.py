@@ -21,7 +21,19 @@ from .. import (
 )
 from ..config import MANIFEST, NAME, App, default_manifest
 from ..targets import Destination
-from .common import APPS, START, DryRun, Json, Target, emit, err, errors, out, require_preview
+from .common import (
+    APPS,
+    START,
+    DryRun,
+    Json,
+    Target,
+    emit,
+    err,
+    errors,
+    out,
+    require_local,
+    require_preview,
+)
 
 
 def templates(
@@ -119,7 +131,11 @@ def deploy(
     """Start or replace an app. Default access is loopback only."""
     with errors(json_output):
         if not json_output and not dry_run:
-            err.print("Checking images and starting the app…", style="dim")
+            err.print(
+                f"Checking images and starting the app on {target or 'this Mac'}…", style="dim"
+            )
+        if target and dry_run and not json_output:
+            err.print(f"Previewing on server {target}…", style="dim")
         if expected_engine is not None and not receive:
             raise ValueError("Engine verification is only for incoming deployments.")
         if receive:
@@ -190,6 +206,7 @@ def verify(name: str, target: Target = None, json_output: Json = False):
 
 
 def watch(
+    ctx: typer.Context,
     manifest: Annotated[Path, typer.Argument(help="Path to minibox.yaml.")] = default_manifest,
     data: Annotated[Path | None, typer.Option(help="Read-only data directory.")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview once and exit.")] = False,
@@ -200,6 +217,7 @@ def watch(
     from ..config import load
 
     with errors(json_output):
+        require_local(ctx)
         manifest = manifest.resolve(strict=True)
         original = load(manifest)
         project = None
@@ -224,11 +242,12 @@ def watch(
             return
 
 
-def open_app(name: str, dry_run: DryRun = False, json_output: Json = False):
+def open_app(ctx: typer.Context, name: str, dry_run: DryRun = False, json_output: Json = False):
     """Open a running app on this Mac. Use --dry-run --json to look up its URL."""
     import webbrowser
 
     with errors(json_output):
+        require_local(ctx)
         require_preview(dry_run, json_output)
         if not re.fullmatch(NAME, name):
             raise ValueError("Invalid app name.")
@@ -279,6 +298,8 @@ def list_apps(
             typer.echo(json.dumps(rows))
             return
         if not rows:
+            if target:
+                out.print(f"Server {target}")
             out.print("No apps deployed. Start with minibox init.")
             return
         table = Table(
@@ -320,9 +341,10 @@ def logs(
         emit(row, json_output, "\n".join(row["lines"]) or "No logs yet.")
 
 
-def stop(name: str, dry_run: DryRun = False, json_output: Json = False):
+def stop(ctx: typer.Context, name: str, dry_run: DryRun = False, json_output: Json = False):
     """Remove local containers and Serve route. Cloudflare DNS and credentials stay."""
     with errors(json_output), runtime.lock():
+        require_local(ctx)
         docker.capacity()
         row = runtime.stop(name, dry_run=dry_run)
         message = f"Stopped {name}."
@@ -337,7 +359,7 @@ def stop(name: str, dry_run: DryRun = False, json_output: Json = False):
 
 def tunnel_app(
     name: str,
-    target: Annotated[str, typer.Option("--server", help="Named SSH target.")],
+    target: Target = None,
     port: Annotated[
         int | None,
         typer.Option(min=1024, max=65535, help="Local port, automatically chosen by default."),
@@ -354,6 +376,8 @@ def tunnel_app(
     from .. import tunnel
 
     with errors(json_output):
+        if target is None:
+            raise ValueError("Choose --server or set a default with minibox server use NAME.")
         alias = remote.ssh_alias(target)
         destination = tunnel.destination(alias, name)
         report = {"name": name, "server": target, "remote_port": destination}
@@ -394,7 +418,7 @@ def register(app: typer.Typer) -> None:
     )
     app.command(
         rich_help_panel=START,
-        short_help="Deploy or update an app. Local by default.",
+        short_help="Deploy to the selected Mac. Loopback access by default.",
         epilog="Use minibox watch for local edits or minibox check NAME to recheck a Cloudflare site.",
     )(deploy)
     app.command(
