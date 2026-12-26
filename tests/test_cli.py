@@ -36,10 +36,16 @@ def cli(*args, fail=False):
 def test_lifecycle():
     assert cli("init", "hello")["access"] == "local"
     assert "already exists" in cli("init", "hello", fail=True)["error"]
-    assert cli("deploy", "--dry-run")["status"] == "planned"
+    preview = cli("deploy", "--dry-run")
+    assert preview["status"] == "planned" and preview["url_provisional"]
+    assert "provisional port" in runner.invoke(app, ["deploy", "--dry-run"]).output
     docker.compose.assert_not_called()
     docker.ensure_image.assert_not_called()
-    assert cli("deploy")["url"].startswith("http://127.0.0.1:")
+    deployed = cli("deploy")
+    assert deployed["url"].startswith("http://127.0.0.1:")
+    preview = cli("deploy", "--dry-run")
+    assert not preview["url_provisional"]
+    assert preview["url"] == deployed["url"]
     assert cli("logs", "hello")["lines"] == []
     manifest.unlink()
     assert cli("stop", "hello")["status"] == "stopped"

@@ -185,6 +185,7 @@ def deploy(
         return {
             **row,
             "status": "planned",
+            "url_provisional": app.access == "local" and not (folder / "state.json").exists(),
             "data": "public/"
             if (remote or rollback) and not app.image
             else str(source)

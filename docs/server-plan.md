@@ -71,3 +71,11 @@ after a restart. Track implementation here. Live validation is a separate milest
 - [x] Test rejection, cleanup and interruption offline.
 - [x] Verify OpenSSH forwarding and HTTP against an isolated loopback SSH server.
 - [ ] Verify a laptop-to-Mac connection during the before-login drill.
+
+## 9. Try the installed CLI on a Mac
+
+- [x] Install a clean build in isolation and review setup without applying changes.
+- [x] Deploy a disposable loopback site, inspect logs and stats, and verify HTTP.
+- [x] Exercise invalid configuration, backup, restore, rollback and cleanup.
+- [x] Mark new local preview URLs as provisional. Test both save methods with live Docker.
+- [ ] Investigate brief partial responses immediately after local file edits.

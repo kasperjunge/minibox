@@ -193,6 +193,8 @@ def deploy(
             f"{row['url']}"
         )
         if dry_run:
+            if row.get("url_provisional"):
+                message += " (provisional port, use the URL printed after deployment)"
             message += f"\nImage: {row['image']}\nRead-only data: {row['data'] or 'none'}"
         elif row["domain"]:
             message += "\nConnector ready. Check DNS and access from a signed-out browser."

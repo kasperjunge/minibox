@@ -18,16 +18,20 @@ A tunnel cannot fix vulnerabilities in your app.
 ```sh
 docker build -t notes:local .
 minibox init notes --image notes:local --port 8080
-minibox deploy --dry-run
+minibox deploy --dry-run --json
 minibox deploy
 ```
+
+A new local site gets a provisional port during preview. When `url_provisional`
+is true, use the URL from the actual deployment or `minibox list`.
 
 The app must listen on all container interfaces and return HTTP 2xx or 3xx
 at `/`. Rebuild or pull before redeploying a changed tag. Prefer digests for
 published images. Tags ending in `:local` are never pulled.
 
 - Omit `image` for a static site. Only put publishable files in `public/`.
-  Shared sites use a snapshot. Redeploy after editing.
+  After a local edit, Docker Desktop may briefly return a partial page.
+  Wait a moment and refresh. Shared sites use a snapshot. Redeploy after editing.
 - Set `data: true` and pass `--data PATH` for one live, read-only mount at `/data`.
   Keep secrets out of that directory.
 - Defaults are `memory_mb: 128` (MiB) and `cpus: 0.5`. The app runs as UID 10001

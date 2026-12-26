@@ -2,7 +2,8 @@
 
 import json
 import os
-from http.client import HTTPConnection
+import time
+from http.client import HTTPConnection, IncompleteRead
 from uuid import uuid4
 
 import pytest
@@ -34,6 +35,17 @@ def test_site(tmp_path, monkeypatch):
         finally:
             client.close()
 
+    def wait_for_edit(row, expected):
+        # Docker Desktop can briefly serve stale metadata after either kind of save.
+        for _ in range(20):
+            try:
+                if page(row) == expected:
+                    return
+            except IncompleteRead:
+                pass
+            time.sleep(0.1)
+        pytest.fail("Edited content was not served within two seconds")
+
     run("init", name)
     run("backup", "original.backup")
     try:
@@ -41,9 +53,15 @@ def test_site(tmp_path, monkeypatch):
         row = run("deploy")
         assert run("list")[0]["status"] == "running"
         assert name.encode() in page(row)
-        (site / "public/index.html").write_text("replacement")
+        index = site / "public/index.html"
+        index.write_text("replacement")
+        wait_for_edit(row, b"replacement")
+        staged = site / "next.html"
+        staged.write_text("atomic replacement")
+        staged.replace(index)
+        wait_for_edit(row, b"atomic replacement")
         assert run("deploy", "--dry-run")["access"] == "local"
-        assert page(run("deploy")) == b"replacement"
+        assert page(run("deploy")) == b"atomic replacement"
         assert run("deploy", "--dry-run")["access"] == "local"
         assert run("rollback", name, "original.backup")["status"] == "planned"
         restored = run("rollback", name, "original.backup", "--apply")
