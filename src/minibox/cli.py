@@ -245,6 +245,30 @@ def watch(
             return
 
 
+@app.command()
+def ssh(
+    name: Annotated[str | None, typer.Argument(help="Saved server name.")] = None,
+    target: Annotated[str | None, typer.Option("--server", help="Alternative to NAME.")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview without connecting.")] = False,
+    json_output: Json = False,
+):
+    """Open an SSH shell on a saved Mac. Omit NAME for a single server. JSON only previews."""
+    with errors(json_output):
+        if name is not None and target is not None:
+            raise ValueError("Use either NAME or --server, not both.")
+        server_name, alias = remote.shell_target(name if name is not None else target)
+        if dry_run or json_output:
+            emit(
+                {"status": "planned", "server": server_name, "alias": alias},
+                json_output,
+                f"Would open an SSH shell on {server_name} using alias {alias}.",
+            )
+            return
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            raise ValueError("Run minibox ssh in a terminal or use --dry-run to preview.")
+        remote.shell(alias)
+
+
 @app.command("open")
 def open_app(name: str, json_output: Json = False):
     """Open a running app on this Mac. With --json, only return its URL."""

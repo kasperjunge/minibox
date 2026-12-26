@@ -104,6 +104,8 @@ Preview `minibox server setup --before-login --dry-run` and read the
 
 [Set up SSH and run remote deployments](docs/remote.md) with an explicit
 `--server` target. Use `minibox server test NAME` to track recovery checks.
+Run `minibox ssh` to open a shell on your only saved Mac, or choose one
+with `minibox ssh home`.
 Run `minibox tunnel hello --server home --open` to use a loopback app from
 your laptop until you press Ctrl+C.
 

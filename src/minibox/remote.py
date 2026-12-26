@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -38,21 +39,56 @@ def ssh_alias(name: str) -> str:
     file = target(name) / "target.json"
     if not file.is_file():
         raise ValueError("Unknown server. Run minibox server add first.")
-    alias = json.loads(file.read_text())["alias"]
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}", alias):
+    saved = json.loads(file.read_text())
+    alias = saved.get("alias") if isinstance(saved, dict) else None
+    if not isinstance(alias, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}", alias):
         raise ValueError("Invalid SSH alias.")
     return alias
 
 
-SSH = [
-    "ssh",
-    "-T",
+SSH_OPTIONS = [
     "-a",
     "-oBatchMode=yes",
     "-oStrictHostKeyChecking=yes",
     "-oConnectTimeout=10",
     "-oClearAllForwardings=yes",
 ]
+SSH = ["ssh", "-T", *SSH_OPTIONS]
+
+
+def shell_target(name: str | None) -> tuple[str, str]:
+    if name is None:
+        servers = sorted(
+            file.parent.name
+            for file in (runtime.ROOT / "servers").glob("*/target.json")
+            if file.is_file() and re.fullmatch(NAME, file.parent.name)
+        )
+        if not servers:
+            raise ValueError("No saved servers. Run 'minibox server add NAME ALIAS' first.")
+        if len(servers) > 1:
+            raise ValueError(
+                f"Choose a server with 'minibox ssh NAME'. Saved: {', '.join(servers)}"
+            )
+        name = servers[0]
+    return name, ssh_alias(name)
+
+
+def shell(alias: str) -> None:
+    """Hand the terminal and exit status to OpenSSH."""
+    args = [
+        "ssh",
+        "-t",
+        "-x",
+        *SSH_OPTIONS,
+        "-oRemoteCommand=none",
+        "-oControlPath=none",
+        "--",
+        alias,
+    ]
+    try:
+        os.execvp("ssh", args)
+    except FileNotFoundError as exc:
+        raise RuntimeError("OpenSSH is missing. Check that ssh is on your PATH.") from exc
 
 
 def call(name: str, *args: str, payload: bytes = b""):

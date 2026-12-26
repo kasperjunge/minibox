@@ -23,6 +23,12 @@ minibox server doctor --server home
 minibox server status --server home
 ```
 
+Run `minibox ssh home` or `minibox ssh --server home` in a terminal.
+With one saved server, `minibox ssh` is enough. Type `exit` to return.
+The shell uses the same trusted host and key as deployments with agent,
+X11 and port forwarding disabled. Both `--dry-run` and `--json` show the
+saved destination without connecting.
+
 From an app directory, preview and deploy. Omitting `--server` runs locally.
 
 ```sh
