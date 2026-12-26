@@ -814,3 +814,63 @@ def test_linked_upgrade_and_rollback_preserve_existing_deployment(tmp_path, monk
         assert json.loads(schedule.settings().read_text()) == {"minutes": 5}
     current.mkdir()
     assert runtime.state_root(tmp_path) == current
+
+
+def test_dashboard_over_ssh(ssh, monkeypatch):
+    from minibox import ui
+    from minibox.targets import Destination
+
+    rows = [
+        {
+            "name": access,
+            "access": access,
+            "container_status": "running",
+            "url": "http://127.0.0.1:8080/"
+            if access in ("local", "external")
+            else "https://demo.example.org",
+        }
+        for access in ("local", "external", "public", "protected", "private")
+    ]
+    monkeypatch.setattr(
+        ui,
+        "snapshot",
+        lambda: {
+            "apps": rows,
+            "checked_at": 1,
+            "docker_ready": True,
+            "issues": [],
+            "review": [],
+            "logs_enabled": True,
+        },
+    )
+    report = cli("ui", "--server", "home")
+    assert report["server"] == "home" and "logs_enabled" not in report
+    assert [row["url"] for row in report["apps"]] == [None, None] + ["https://demo.example.org"] * 3
+    assert ssh.call_args.args[0][-1].endswith("minibox ui --json")
+    assert ssh.call_args.kwargs["timeout"] < 25
+    logs = Mock(return_value={"lines": ["ERROR internal details"]})
+    monkeypatch.setattr(Destination, "logs", logs)
+    assert Destination("home").dashboard_logs("demo", True) == {
+        "events": [{"label": "Error", "count": 1}],
+        "lines": 1,
+    }
+    logs.assert_called_once_with("demo", 30, True)
+    assert ssh.call_args.args[0][-1].endswith("minibox ui --json --summary-for=demo --gateway")
+
+
+def test_dashboard_ssh_failure_never_uses_local_data(ssh, monkeypatch):
+    from minibox import ui
+    from minibox.targets import Destination
+
+    monkeypatch.setattr(ui, "snapshot", Mock(side_effect=AssertionError))
+    ssh.side_effect = None
+    ssh.return_value = Mock(returncode=255)
+    assert "SSH failed" in cli("ui", "--server", "home", fail=True)["error"]
+    ssh.return_value = Mock(returncode=0, stdout=b'{"apps":[]}')
+    assert "Update" in cli("ui", "--server", "home", fail=True)["error"]
+    ssh.return_value = Mock(
+        returncode=0, stdout=b'{"lines":1,"events":[{"label":"private","count":1}]}'
+    )
+    with pytest.raises(RuntimeError, match="category"):
+        Destination("home").dashboard_logs("demo", False)
+    ui.snapshot.assert_not_called()

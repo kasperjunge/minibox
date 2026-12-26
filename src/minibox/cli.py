@@ -1,6 +1,7 @@
 """One CLI for people and non-interactive agents."""
 
 import json
+import re
 import sys
 from typing import Annotated
 
@@ -8,7 +9,7 @@ import typer
 from typer.core import TyperGroup
 
 from .commands import apps, backups, headless, host, setup
-from .commands.common import HOST, Json, errors, out
+from .commands.common import HOST, Json, Target, errors, out
 
 
 class MiniboxGroup(TyperGroup):
@@ -105,6 +106,9 @@ apps.register(app)
 
 @app.command("ui", rich_help_panel=HOST)
 def web_dashboard(
+    target: Target = None,
+    summary_for: Annotated[str | None, typer.Option(hidden=True)] = None,
+    gateway: Annotated[bool, typer.Option("--gateway", hidden=True)] = False,
     logs: Annotated[
         bool, typer.Option("--logs", help="Allow on-demand summaries of recent log events.")
     ] = False,
@@ -113,14 +117,22 @@ def web_dashboard(
     ] = False,
     json_output: Json = False,
 ):
-    """Open a read-only dashboard on this Mac. JSON returns one snapshot."""
+    """Open a local dashboard for this Mac or a saved SSH server. JSON returns one snapshot."""
     from . import ui
+    from .config import NAME
+    from .targets import Destination
 
     with errors(json_output):
+        if summary_for is not None or gateway:
+            if target is not None or not json_output or not re.fullmatch(NAME, summary_for or ""):
+                raise ValueError("Invalid log summary request.")
+            typer.echo(json.dumps(ui.log_summary(summary_for, gateway)))
+            return
+        destination = Destination(target)
         if json_output:
-            typer.echo(json.dumps(ui.snapshot()))
+            typer.echo(json.dumps(destination.dashboard()))
         else:
-            ui.serve(not no_open, logs=logs)
+            ui.serve(not no_open, logs=logs, destination=destination)
 
 
 host.register(app)

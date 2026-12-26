@@ -1,5 +1,12 @@
 "use strict";
 const byId = (id) => document.getElementById(id);
+const server = document.body.dataset.server;
+const targetFlag = server ? " --server " + server : "";
+if (server) {
+  byId("location").textContent = "SSH · " + server;
+  byId("machine").textContent = "SSH · " + server;
+  document.title = "Minibox · " + server;
+}
 function node(tag, text, cls) {
   const item = document.createElement(tag);
   if (text !== undefined) item.textContent = text;
@@ -24,6 +31,7 @@ function safeUrl(app) {
     const url = new URL(app.url);
     if (url.username || url.password) return null;
     if (["local", "external"].includes(app.access)) {
+      if (server) return null;
       return url.protocol === "http:" && url.hostname === "127.0.0.1"
         ? url
         : null;
@@ -66,6 +74,8 @@ function appRow(app, data) {
     link.rel = "noopener noreferrer";
     link.setAttribute("aria-label", link.textContent + " · " + app.name);
     row.append(link);
+  } else if (server && ok && ["external", "local"].includes(app.access)) {
+    row.append(node("small", linked ? "Host probe" : "Host only", "host-only"));
   }
   return row;
 }
@@ -77,7 +87,9 @@ function render(data) {
   const load = data.load_1m;
   const minutes = Math.floor(data.uptime_seconds / 60);
   byId("machine").textContent =
-    [data.model, data.chip].filter(Boolean).join(" · ") || "This Mac";
+    [server && "SSH · " + server, data.model, data.chip]
+      .filter(Boolean)
+      .join(" · ") || "This Mac";
   byId("hero").className = problems ? "bad" : "good";
   byId("summary").textContent = !data.docker_ready
     ? "Docker unavailable"
@@ -92,7 +104,7 @@ function render(data) {
     data.uptime_seconds == null
       ? null
       : "Up " + Math.floor(minutes / 60) + "h " + (minutes % 60) + "m",
-    data.docker_ready ? "Docker ready" : "Run minibox check",
+    data.docker_ready ? "Docker ready" : "Run minibox check" + targetFlag,
     n && data.docker_ready ? healthy + " of " + n + " checks passed" : null,
   ]
     .filter(Boolean)
@@ -125,8 +137,11 @@ function render(data) {
       node(
         "p",
         data.docker_ready
-          ? "Try a local timer in a fresh directory. Run minibox init --template focus in Terminal."
-          : "Start Docker Desktop to check your apps.",
+          ? server
+            ? "No apps yet. Preview a project from this computer with minibox deploy --dry-run --json" +
+              targetFlag
+            : "Try a local timer in a fresh directory. Run minibox init --template focus in Terminal."
+          : "Start Docker Desktop on the hosting Mac to check your apps.",
         "empty",
       ),
     );
@@ -158,8 +173,11 @@ async function refresh() {
     byId("error").hidden = true;
   } catch {
     byId("error").hidden = false;
-    byId("error").textContent =
-      "Could not refresh. Check that minibox ui is running in Terminal.";
+    byId("error").textContent = server
+      ? "Could not refresh " +
+        server +
+        ". Check SSH, the dashboard process and the Minibox version on both Macs."
+      : "Could not refresh. Check that minibox ui is running in Terminal.";
     byId("hero").className = "bad";
     byId("summary").textContent = byId("report").hidden
       ? "Dashboard unavailable"
@@ -220,7 +238,20 @@ function inspect(app, data) {
       ? "Docker Compose · Minibox monitors only"
       : "Minibox · app and gateway",
   );
+  if (server) fact("SSH server", server);
   fact("Access", accessNotes[app.access]);
+  if (server && app.access === "local")
+    fact(
+      "Open here",
+      "Run minibox tunnel " + app.name + targetFlag + " --open in Terminal.",
+    );
+  if (server && linked)
+    fact(
+      "Health URL",
+      "Loopback on " +
+        server +
+        " only. Use the existing Compose route for client access.",
+    );
   const url = safeUrl(app);
   if (url) fact(linked ? "Health URL" : "App URL", url.href);
   fact("Memory", used + " · " + budget);
@@ -250,8 +281,11 @@ function inspect(app, data) {
   sources.replaceChildren();
   byId("log-hint").textContent = data.logs_enabled
     ? "Last 30 lines by category, oldest first. Messages and request details stay hidden."
-    : "Start minibox ui --logs to enable on-demand summaries. For full output use minibox logs " +
+    : "Start minibox ui" +
+      targetFlag +
+      " --logs to enable on-demand summaries. For full output use minibox logs " +
       app.name +
+      targetFlag +
       " in Terminal.";
   if (data.logs_enabled) {
     for (const source of linked ? ["app"] : ["app", "gateway"]) {

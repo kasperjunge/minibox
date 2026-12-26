@@ -99,7 +99,7 @@ def call(alias: str, *args: str, payload: bytes = b""):
             check=False,
             input=payload,
             capture_output=True,
-            timeout=600,
+            timeout=20 if args[0] == "ui" else 600,
         )
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError("SSH timed out. Check remote status before retrying.") from exc

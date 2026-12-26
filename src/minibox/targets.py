@@ -1,5 +1,6 @@
 """Operations shared by this Mac and a saved SSH destination."""
 
+import re
 from pathlib import Path
 
 import yaml
@@ -18,6 +19,7 @@ from . import (
     runtime,
     server,
 )
+from .config import NAME
 
 
 class Destination:
@@ -26,6 +28,41 @@ class Destination:
     def __init__(self, name: str | None):
         self.name = name
         self.alias = remote.ssh_alias(name) if name is not None else None
+
+    def dashboard(self) -> dict:
+        from . import ui
+
+        if self.alias is None:
+            return ui.snapshot()
+        report = remote.call(self.alias, "ui")
+        if (
+            not isinstance(report.get("apps"), list)
+            or not {"checked_at", "docker_ready", "issues", "review"} <= report.keys()
+        ):
+            raise RuntimeError("Update Minibox on the remote Mac for dashboard support.")
+        report.pop("logs_enabled", None)
+        for app in report["apps"]:
+            if (
+                not isinstance(app, dict)
+                or "container_status" not in app
+                or not isinstance(app.get("name"), str)
+                or not re.fullmatch(NAME, app["name"])
+                or app.get("access") not in ("local", "external", "public", "private", "protected")
+            ):
+                raise RuntimeError("Update Minibox on the remote Mac for app details.")
+            # A loopback URL opened in the client browser points at the wrong machine.
+            if app.get("access") in ("local", "external"):
+                app["url"] = None
+        return dict(report, server=self.name)
+
+    def dashboard_logs(self, name: str, gateway: bool) -> dict:
+        from . import ui
+
+        if self.alias is None:
+            return ui.log_summary(name, gateway)
+        flags = ["--gateway"] if gateway else []
+        report = remote.call(self.alias, "ui", f"--summary-for={name}", *flags)
+        return ui.validate_summary(report)
 
     def inventory(self, stats: bool = False) -> list[dict]:
         if self.alias is None:

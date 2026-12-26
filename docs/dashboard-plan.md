@@ -15,7 +15,7 @@ A public status page would be a separate product decision.
   the page and Mochi with Python. Stop with Ctrl+C.
 - [x] **2. App details.** Explain limits, access, runtime ownership and failed
   checks. Evaluate opt-in, bounded, redacted logs before exposing any output.
-- [ ] **3. Remote dashboard.** Open `minibox ui --server home` on the laptop
+- [x] **3. Remote dashboard.** Open `minibox ui --server home` on the laptop
   over trusted SSH. Distinguish client and server loopback addresses.
 - [ ] **4. Setup assistant.** Follow the existing checklist as the user or
   agent works. Show prerequisites, manual handoffs and verified progress.
@@ -52,3 +52,12 @@ Offline tests cover failed probes, disabled logs, source selection, bounds
 and error redaction. Headless Chrome exercised a temporary wheel at desktop
 and phone widths against one native and two linked services. The temporary
 Tailscale demo stays on iteration 1 with no log endpoint.
+
+## Iteration 3 verification
+
+Offline tests cover SSH dispatch, loopback suppression, failure without local
+fallback and remote log summaries. An isolated OpenSSH client connected to
+a temporary SSH test server on loopback using the packaged CLI. A headless
+browser showed the three live services, only the shared app link, a Compose
+log summary and the stale state after a failed refresh. A two-Mac trial
+remains outstanding.

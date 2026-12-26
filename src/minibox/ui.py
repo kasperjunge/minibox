@@ -1,5 +1,6 @@
 """Ephemeral loopback dashboard with one read-only, scoped data endpoint."""
 
+import html
 import json
 import re
 import secrets
@@ -77,7 +78,32 @@ def log_summary(name: str, gateway: bool) -> dict:
     return {"events": events, "lines": len(lines)}
 
 
-def create_server(*, logs: bool = False) -> ThreadingHTTPServer:
+def validate_summary(report: dict) -> dict:
+    """Reject unexpected remote text before it can enter the browser."""
+    events = report.get("events")
+    if not isinstance(events, list) or len(events) > 30:
+        raise RuntimeError("Invalid remote log summary.")
+    total = 0
+    for event in events:
+        if not isinstance(event, dict) or set(event) != {"label", "count"}:
+            raise RuntimeError("Invalid remote log event.")
+        label, count = event["label"], event["count"]
+        if not isinstance(label, str) or not (
+            label in EVENTS or label == "Unclassified" or re.fullmatch(r"HTTP [1-5][0-9]{2}", label)
+        ):
+            raise RuntimeError("Unrecognized remote log category.")
+        if type(count) is not int or count < 1:
+            raise RuntimeError("Invalid remote log count.")
+        total += count
+    if total > 30 or total != report.get("lines"):
+        raise RuntimeError("Invalid remote log length.")
+    return {"events": events, "lines": total}
+
+
+def create_server(
+    *, logs: bool = False, destination: Destination | None = None
+) -> ThreadingHTTPServer:
+    destination = destination or Destination(None)
     prefix = f"/{secrets.token_urlsafe(24)}/"
     lock = threading.Lock()
     cached = None
@@ -103,7 +129,7 @@ def create_server(*, logs: bool = False) -> ThreadingHTTPServer:
                 with lock:
                     if time.monotonic() >= expires:
                         try:
-                            report = snapshot()
+                            report = destination.dashboard()
                             if logs:
                                 report["logs_enabled"] = True
                                 sources.clear()
@@ -135,7 +161,9 @@ def create_server(*, logs: bool = False) -> ThreadingHTTPServer:
                         self.send_error(404)
                         return
                     try:
-                        data = json.dumps(log_summary(name, source == "gateway")).encode()
+                        data = json.dumps(
+                            destination.dashboard_logs(name, source == "gateway")
+                        ).encode()
                     except (OSError, RuntimeError, ValueError):
                         self.send_error(503)
                         return
@@ -143,6 +171,10 @@ def create_server(*, logs: bool = False) -> ThreadingHTTPServer:
             elif route in ASSETS:
                 mime = ASSETS[route]
                 data = files("minibox").joinpath("web", route or "index.html").read_bytes()
+                if not route and destination.name:
+                    data = data.replace(
+                        b'data-server=""', f'data-server="{html.escape(destination.name)}"'.encode()
+                    )
             else:
                 self.send_error(404)
                 return
@@ -166,9 +198,10 @@ def create_server(*, logs: bool = False) -> ThreadingHTTPServer:
     return http
 
 
-def serve(open_browser: bool, *, logs: bool = False):
-    with create_server(logs=logs) as http:
-        print(f"Minibox dashboard · Ctrl+C to stop\n{http.url}", flush=True)
+def serve(open_browser: bool, *, logs: bool = False, destination: Destination):
+    with create_server(logs=logs, destination=destination) as http:
+        host = f"SSH · {destination.name}" if destination.name else "this Mac"
+        print(f"Minibox dashboard · {host} · Ctrl+C to stop\n{http.url}", flush=True)
         try:
             if open_browser:
                 threading.Thread(target=webbrowser.open, args=(http.url,), daemon=True).start()

@@ -29,6 +29,23 @@ The shell uses the same trusted host and key as deployments with agent,
 X11 and port forwarding disabled. Use `minibox connect home --dry-run`
 to inspect the destination without connecting. Add `--json` for scripts.
 
+## Dashboard over SSH
+
+Run `minibox ui --server home` on your laptop. Use `--no-open` to print the
+temporary local URL, or `--json` to fetch one report without starting a
+web server. Press Ctrl+C to stop. No dashboard listener is added to the Mac.
+
+Each refresh calls the remote CLI over SSH. With `--logs`, selecting a log
+source requests a summary generated on the Mac. Raw logs stay there.
+On connection failure the dashboard marks the last sample stale and retries.
+Check `minibox ui --server home --json` for terminal diagnostics.
+
+The Mac's loopback URLs are omitted. Use the tunnel command in the details
+of a local app. Linked Compose services keep their existing routes. Shared
+links open from the laptop and still depend on its network and identity.
+
+## Deploy from a laptop
+
 From an app directory, preview and deploy. Omitting `--server` runs locally.
 
 ```sh

@@ -123,6 +123,10 @@ or, for native deployments, gateway logs. Each request classifies up to
 browser. Unrecognized lines appear as unclassified. Use `minibox logs NAME`
 in Terminal when you need the original messages.
 
+From a laptop, run `minibox ui --server home` after [setting up SSH](docs/remote.md).
+The page stays on your laptop. Health checks and optional log summaries run
+on the selected Mac. The details view shows how to tunnel to local apps.
+
 The dashboard listens only on loopback. Keep the temporary URL private.
 Use `minibox ui --no-open` to print it, or `minibox ui --json` for one sample
 without starting a server. Press Ctrl+C in Terminal to stop the dashboard.

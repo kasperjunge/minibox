@@ -1,7 +1,7 @@
 import json
 import threading
 from http.client import HTTPConnection
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 from urllib.parse import urlsplit
 
 import pytest
@@ -94,7 +94,7 @@ def test_launch(monkeypatch, options, launch):
     serve = Mock(return_value=None)
     monkeypatch.setattr(ui, "serve", serve)
     assert CliRunner().invoke(app, ["ui", *options]).exit_code == 0
-    serve.assert_called_once_with(launch, logs=False)
+    serve.assert_called_once_with(launch, logs=False, destination=ANY)
 
 
 def test_logs_disabled_by_default(request_ui, monkeypatch):
@@ -155,4 +155,4 @@ def test_logs_flag(monkeypatch):
     serve = Mock(return_value=None)
     monkeypatch.setattr(ui, "serve", serve)
     assert CliRunner().invoke(app, ["ui", "--logs", "--no-open"]).exit_code == 0
-    serve.assert_called_once_with(False, logs=True)
+    serve.assert_called_once_with(False, logs=True, destination=ANY)

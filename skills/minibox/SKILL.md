@@ -48,6 +48,11 @@ On the hosting Mac, `minibox --json` shows container status and a suggested
 `next` action. Treat it as guidance. Use `minibox check` for local health
 and `minibox status` for URLs. Running containers do not prove reachability.
 
+For a requested remote dashboard, run `minibox ui --server ALIAS` on the
+client. Keep the temporary URL private. Verify with `--json` for a single
+sample. A server loopback address belongs to the host. For native local
+apps use a separate SSH tunnel, and for Compose follow its existing route.
+
 For a requested first demo, use `minibox init --template focus` in a fresh
 directory named `focus` after checking the name is unused. Follow the preview
 and deployment steps below. Verify with `minibox check focus` and offer

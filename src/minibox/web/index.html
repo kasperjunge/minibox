@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="style.css" />
     <script defer src="app.js"></script>
   </head>
-  <body>
+  <body data-server="">
     <header>
       <div class="wrap bar">
         <strong class="brand"
@@ -31,7 +31,7 @@
             /></svg
           >minibox</strong
         >
-        <span class="local">This Mac</span>
+        <span class="local" id="location">This Mac</span>
         <span id="time">Connecting…</span>
         <button type="button" id="refresh">
           <svg
@@ -68,8 +68,8 @@
           <h2>Apps <span id="count"></span></h2>
           <div id="apps" class="box"></div>
           <p class="note">
-            Checks run on this Mac. Shared routes and sign-in still need a
-            separate test.
+            Checks run on the hosting Mac. Shared routes and sign-in still need
+            a separate test.
           </p>
         </section>
         <section id="attention" hidden>
