@@ -70,15 +70,17 @@
             <progress id="completion" aria-label="Setup progress"></progress>
             <span id="next"></span>
           </summary>
+          <div id="setup-request"></div>
           <div id="steps"></div>
         </details>
         <section>
-          <h2>Apps <span id="count"></span></h2>
+          <div class="app-heading">
+            <h2>Apps <span id="count"></span></h2>
+            <a href="#activity" id="latest-agent" hidden></a>
+          </div>
           <div id="apps" class="box"></div>
-          <p class="note">
-            Checks run on the hosting Mac. Shared routes and sign-in still need
-            a separate test.
-          </p>
+          <div class="box" id="first-app" hidden></div>
+          <p class="note" id="app-note"></p>
         </section>
         <section id="attention" hidden>
           <h2>Needs attention</h2>
@@ -110,7 +112,7 @@
       </div>
       <footer>
         Read-only dashboard · Refreshes every 30 seconds ·
-        <span id="lifetime">Ctrl+C in Terminal to stop</span>
+        <span id="lifetime">Ctrl+C in Terminal to stop the dashboard</span>
       </footer>
     </main>
     <dialog id="inspector" aria-labelledby="app-name">
@@ -123,6 +125,7 @@
       </div>
       <p id="sample-time" class="note"></p>
       <dl id="facts"></dl>
+      <div id="app-request"></div>
       <h3>Recent logs</h3>
       <p id="log-hint"></p>
       <div id="sources"></div>

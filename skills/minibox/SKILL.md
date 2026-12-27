@@ -1,11 +1,17 @@
 ---
 name: minibox
-description: Use Minibox to connect a laptop to a Mac mini, inventory running services, discover routes, host a project on a Mac mini, plan or resume Mac server setup from a Minibox checklist, migrate existing Docker Compose services, manage local or SSH deployments, or diagnose Minibox Docker, Tailscale, Cloudflare and DNS issues. Use for requests like "connect my MacBook to my mini" or "host this on my Mac mini".
+description: Set up Minibox from a repository link, connect a laptop to a Mac mini, inventory running services, discover routes, host a project on a Mac mini, plan or resume Mac server setup from a Minibox checklist, migrate existing Docker Compose services, manage local or SSH deployments, or diagnose Minibox Docker, Tailscale, Cloudflare and DNS issues. Use for requests like "connect my MacBook to my mini" or "host this on my Mac mini".
 ---
 
 # Minibox
 
-Work from the app directory. Prefer the installed `minibox` CLI and put
+For “set this up” or a first visit from a repository link, follow
+[first run](references/first-run.md) even if Minibox isn't installed.
+Open the private dashboard for the user, explain the plan in chat and
+wait for approval before deploying. For a setup preview or audit, keep
+the host unchanged.
+
+For app operations work from the app directory. Prefer the installed `minibox` CLI and put
 `--json` after the subcommand. Use command-specific `--help` for version differences.
 Use `--dry-run` for previews. JSON alone can change state. For URL and SSH
 lookups use `open NAME --dry-run --json` and `connect ALIAS --dry-run --json`.
@@ -37,7 +43,7 @@ For guided onboarding, plan imports or resuming setup, follow
 recheck outcomes and leave explicit handoffs for manual tests. Use
 `minibox setup guide` when the user wants to answer in their own terminal.
 
-For a visual walkthrough, offer `minibox ui` and expand Setup checklist.
+For a local walkthrough, open `minibox --local ui` and point to Setup checklist.
 It follows the host’s checklist without saving progress. Ask the user to
 verify manual steps before recording them.
 
@@ -69,10 +75,8 @@ Use the same options with `--apply` after approval. Check `minibox ui status`.
 Treat `minibox ui url` output as a secret. Verify shared access separately.
 Preview removal with `minibox ui remove` before applying.
 
-For a requested first demo, use `minibox init --template focus` in a fresh
-directory named `focus` after checking the name is unused. Follow the preview
-and deployment steps below. Verify with `minibox check focus` and offer
-`minibox open focus` on the Mac. Leave sharing and power changes optional.
+For a first demo follow [Try a local app](references/first-run.md#try-a-local-app).
+Keep the dashboard visible through preview, verification and handoff.
 
 ## Migrate existing services
 

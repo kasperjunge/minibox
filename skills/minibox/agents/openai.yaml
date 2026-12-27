@@ -1,4 +1,4 @@
 interface:
   display_name: "Minibox"
   short_description: "Set up a Mac mini and deploy or troubleshoot apps"
-  default_prompt: "Use $minibox to host this project on my Mac mini and verify that I can reach it."
+  default_prompt: "Use $minibox to set up this Mac. Open the private dashboard, show me your plan and wait for approval before deploying anything. Keep apps local."

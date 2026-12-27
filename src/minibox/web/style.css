@@ -635,3 +635,59 @@ body[data-server]:not([data-server=""]) #hero img {
     grid-column: 2;
   }
 }
+
+.app-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 30px 0 12px;
+}
+.app-heading h2 {
+  margin: 0;
+}
+#latest-agent {
+  font-size: 13px;
+  color: #654891;
+  overflow-wrap: anywhere;
+}
+#activity {
+  scroll-margin-top: 20px;
+}
+.request {
+  padding: 18px 22px;
+  background: #f0ecff;
+  overflow-wrap: anywhere;
+}
+.request b {
+  font-size: 16px;
+}
+.request p {
+  margin: 6px 0 14px;
+  max-width: 70ch;
+}
+.request button {
+  display: inline-flex;
+  background: #ffce75;
+  margin-right: 14px;
+}
+.request button:hover {
+  background: #ffdf9a;
+}
+.request small {
+  display: inline-block;
+  margin-top: 8px;
+  color: #48465a;
+}
+#app-request {
+  padding: 16px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  font-size: 14px;
+}
+@media (max-width: 560px) {
+  .request {
+    padding: 15px;
+  }
+}

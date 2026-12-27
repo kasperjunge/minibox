@@ -23,16 +23,16 @@ def metrics() -> dict:
     return report
 
 
-def snapshot() -> dict:
+def snapshot(*, local: bool = False) -> dict:
     report = server.overview(stats=True)
     report.update(metrics())
-    report["next"] = next_action(report)
+    report["next"] = next_action(report, local=local)
     return report
 
 
-def selected_snapshot(target: str | None) -> dict:
+def selected_snapshot(target: str | None, *, local: bool = False) -> dict:
     if target is None:
-        return snapshot()
+        return snapshot(local=local)
     report = dict(remote.call(remote.ssh_alias(target), "top"), server=target)
     if not SNAPSHOT_FIELDS.issubset(report):
         raise RuntimeError("Update Minibox on the server to show its dashboard.")
@@ -54,36 +54,33 @@ SNAPSHOT_FIELDS = {
 }
 
 
-def next_action(report: dict) -> dict[str, str]:
+def next_action(report: dict, *, local: bool = False) -> dict[str, str]:
     """Suggest one action without probing apps or refreshing setup."""
+    # Keep an explicit local selection even when the user has a saved SSH default.
+    cli = "minibox --local" if local else "minibox"
+
+    def suggest(reason: str, args: str) -> dict[str, str]:
+        return {"reason": reason, "command": f"{cli} {args}"}
+
     apps = report["apps"]
     if report["docker_error"]:
-        return {"reason": "Check Docker Desktop", "command": "minibox check"}
+        return suggest("Check Docker Desktop", "check")
     for app in apps:
         if app["status"] != "running":
-            return {
-                "reason": "Inspect the first unavailable app",
-                "command": f"minibox logs {app['name']}",
-            }
+            return suggest("Inspect the first unavailable app", f"logs {app['name']}")
     if report["disk_free_gib"] < 5:
-        return {"reason": "Low disk space", "command": "minibox check"}
+        return suggest("Low disk space", "check")
     if report.get("server"):
         if len(apps) == 1 and apps[0]["access"] == "local":
-            return {
-                "reason": "Open through SSH",
-                "command": f"minibox tunnel {apps[0]['name']} --open",
-            }
-        return {"reason": "See server details", "command": "minibox status"}
+            return suggest("Open through SSH", f"tunnel {apps[0]['name']} --open")
+        return suggest("See server details", "status")
     if not apps:
         if default_manifest().is_file():
-            return {"reason": "Preview this project", "command": "minibox deploy --dry-run --json"}
-        return {
-            "reason": "Try a local timer in a fresh directory",
-            "command": "minibox init --template focus",
-        }
+            return suggest("Preview this project", "deploy --dry-run --json")
+        return suggest("Try a local timer in a fresh directory", "init --template focus")
     if len(apps) == 1 and apps[0]["access"] == "local":
-        return {"reason": "Open on this Mac", "command": f"minibox open {apps[0]['name']}"}
-    return {"reason": "See app URLs", "command": "minibox status"}
+        return suggest("Open on this Mac", f"open {apps[0]['name']}")
+    return suggest("See app URLs", "status")
 
 
 def uptime(seconds: int | None) -> str:
@@ -202,17 +199,20 @@ def panel(out: Console, report: dict, *, mascot: bool) -> Panel:
 def show(out: Console, report: dict, *, mascot: bool) -> None:
     out.print(panel(out, report, mascot=mascot))
     hint = "  minibox --help"
-    if out.width >= 48 and report["next"]["command"] != "minibox check":
-        hint += "  ·  " + ("minibox check" if report["apps"] else "minibox setup guide")
+    if out.width >= 48:
+        target = f"ui --server {report['server']}" if report.get("server") else "--local ui"
+        hint += f"  ·  minibox {target}"
     out.print(hint, style="dim")
 
 
-def watch(out: Console, interval: int, *, mascot: bool, target: str | None = None) -> None:
+def watch(
+    out: Console, interval: int, *, mascot: bool, target: str | None = None, local: bool = False
+) -> None:
     try:
         with Live(console=out, auto_refresh=False, screen=True) as live:
             while True:
                 start = time.monotonic()
-                view = panel(out, selected_snapshot(target), mascot=mascot)
+                view = panel(out, selected_snapshot(target, local=local), mascot=mascot)
                 hint = Text(f"  Live · {interval}s · Ctrl+C to exit", style="dim")
                 live.update(Group(view, hint), refresh=True)
                 time.sleep(max(0, interval - (time.monotonic() - start)))

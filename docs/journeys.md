@@ -3,6 +3,10 @@
 **Your own little cloud.** Tell Minibox what you want to host. It checks
 what's already working, guides the remaining work and verifies the result.
 
+Give the agent the repository link. The [first run](../skills/minibox/references/first-run.md)
+opens a private dashboard and pairs a proposed change in chat with a visible
+result in Apps and Activity. The user can pause, inspect or ask for a stop preview.
+
 ## Entry points
 
 | Starting point | First useful experience | Success looks like |
@@ -33,12 +37,12 @@ from the right device. A running container alone cannot confirm public access.
   SSH, private sharing, domains and recovery, and import/export preferences.
 - [x] **3. Agent-led setup.** Teach the skill to resume the plan, preview
   scoped changes, handle authorization, verify and hand back manual steps.
-- [x] **4. Landing page.** Propose GitHub Pages at `minibox.kasperjunge.com`.
-  Show Mochi, a real deployment, four starting points and self-guided or AI setup.
+- [x] **4. Landing page.** Offer four starting points, a prompt to give an
+  agent and a Terminal alternative.
   Connect the planner to the CLI without requiring an account.
-- [ ] **5. First deployment.** Guide a starter or existing project through
+- [x] **5. First deployment.** Guide a starter or existing project through
   preview, deployment and a meaningful check from the intended device.
-- [ ] **6. Discovery.** Inventory unmanaged services, routes and compatibility
+- [x] **6. Discovery.** Inventory unmanaged services and their routes
   without changing them or collecting secrets.
 - [ ] **7. Adoption.** Propose a manifest, test in isolation and plan a
   reversible cutover with explicit downtime and cleanup decisions.
@@ -59,9 +63,4 @@ in the [server roadmap](server-plan.md).
 
 Open [index.html](index.html) directly for a local preview. The planner
 generates YAML, commands and an agent prompt in the browser. No build or
-account is required. The Gammeldansk example links to a separate live site.
-
-Before publishing, push the CLI revision with setup preview support and the
-updated skill so the installation instructions work. For GitHub Pages use
-the main branch's docs folder. Verify the default Pages URL and downloads
-before connecting a custom domain. Publishing and DNS are separate steps.
+account is required. Treat publication and DNS as separate decisions.

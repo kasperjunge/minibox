@@ -87,9 +87,9 @@ def show_dashboard(
     with errors(json_output):
         target = resolve_target(ctx, None)
         if interval and not json_output and out.is_terminal and not out.is_dumb_terminal:
-            dashboard.watch(out, interval, mascot=mascot, target=target)
+            dashboard.watch(out, interval, mascot=mascot, target=target, local=ctx.obj["local"])
             return
-        report = dashboard.selected_snapshot(target)
+        report = dashboard.selected_snapshot(target, local=ctx.obj["local"])
         if json_output:
             typer.echo(json.dumps(report))
         else:

@@ -13,15 +13,30 @@
 Use trusted images. Containers limit the impact of a failure and still share a kernel.
 A tunnel cannot fix vulnerabilities in your app.
 
+## Starters
+
+Run `minibox init --list` to browse offline. Start each project in a fresh directory.
+
+| Start with | Run |
+| --- | --- |
+| A blank canvas for HTML and CSS | `minibox init` |
+| A bookmark dashboard saved in your browser | `minibox init --template links` |
+| A focus timer with five-minute breaks | `minibox init --template focus` |
+| A locally built Docker image | `minibox init notes --image notes:local --port 8080` |
+
+For automatic local redeploys, preview with `minibox --local watch --dry-run --json`,
+then run `minibox --local watch`. It watches the manifest and, for static sites,
+`public/`. Rebuild changed images yourself. Ctrl+C stops the watcher.
+
 ## Deploy an image
 
 ```sh
 docker build -t notes:local .
-minibox init notes --image notes:local --port 8080
-minibox deploy --dry-run --json
-minibox deploy
+minibox --local init notes --image notes:local --port 8080
+minibox --local deploy --dry-run --json
 ```
 
+Review the source and access, then run `minibox --local deploy`.
 A new local site gets a provisional port during preview. When `url_provisional`
 is true, use the URL from the actual deployment or `minibox status`.
 

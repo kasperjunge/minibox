@@ -85,6 +85,16 @@ h1 {
 h1 span {
   color: #eb782a;
 }
+.alpha {
+  display: inline-block;
+  margin-bottom: 16px;
+  padding: 3px 10px;
+  background: #fff0c8;
+  border: var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 750;
+}
 .intro p {
   font-size: clamp(17px, 1.58vw, 21px);
   margin: 24px 0 30px;
@@ -180,7 +190,7 @@ h2 {
   top: 17px;
   font-size: 23px;
 }
-.choices a.chosen:after {
+.choices a[aria-current="true"]:after {
   content: "✓";
 }
 .choices svg {
@@ -245,6 +255,7 @@ form small {
   margin-top: 16px;
 }
 .instructions {
+  scroll-margin-top: 24px;
   min-width: 0;
   background: #edf5ff;
   border: var(--line);
@@ -253,6 +264,7 @@ form small {
 }
 .modes {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 .modes button {
@@ -277,6 +289,14 @@ pre {
     monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.modes:has(#agent[aria-pressed="true"]) ~ #output {
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+details + details {
+  margin-top: 10px;
 }
 summary {
   cursor: pointer;
@@ -373,6 +393,10 @@ footer {
   .instructions {
     padding: 15px;
     margin-top: 22px;
+  }
+  .modes button {
+    font-size: 15px;
+    padding: 9px 10px;
   }
   .example {
     flex-direction: column;

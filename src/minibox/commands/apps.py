@@ -82,7 +82,7 @@ def init(
         existing = default_manifest()
         if existing.exists():
             raise ValueError(
-                f"{existing} already exists. Preview with minibox deploy --dry-run --json."
+                f"{existing} already exists. Preview here with minibox --local deploy --dry-run --json."
             )
         fields = {"name": spec.name, "access": "local"}
         if image:
@@ -104,7 +104,7 @@ def init(
         emit(
             fields,
             json_output,
-            f"Created {MANIFEST} for {spec.name}. Preview with minibox deploy --dry-run --json.",
+            f"Created {MANIFEST} for {spec.name}. Preview here with minibox --local deploy --dry-run --json.",
         )
 
 
@@ -165,7 +165,7 @@ def deploy(
         elif row["domain"] and not receive:
             message += "\nConnector ready.\n" + verify_site(row, target)
         elif not receive and target is None and not lima.active.get() and row["access"] == "local":
-            message += f"\nOpen on this Mac with minibox open {row['name']}."
+            message += f"\nOpen on this Mac with minibox --local open {row['name']}."
         if target is not None:
             row["server"] = target
             message = f"Server {target} (loopback URLs open on that server)\n{message}"

@@ -973,3 +973,39 @@ def test_discovery_only_lists_own_macs(monkeypatch):
     run.assert_called_once_with("status", "--json")
     run.return_value = "{}"
     assert "Tailscale" in cli("server", "discover", fail=True)["error"]
+
+
+def test_local_agent_walkthrough_with_saved_server(ssh, monkeypatch):
+    from minibox import dashboard, ui
+
+    monkeypatch.setenv("MINIBOX_ACTOR", "agent")
+    cli("server", "use", "home")
+    monkeypatch.setattr(
+        dashboard.server,
+        "overview",
+        lambda **kw: {"apps": [], "disk_free_gib": 25, "docker_error": None},
+    )
+    monkeypatch.setattr(docker, "check_local", lambda: None)
+    monkeypatch.setattr(dashboard, "metrics", dict)
+    monkeypatch.setattr(ui, "snapshot", lambda: {"apps": []})
+    assert cli("--local", "ui")["apps"] == []
+    result = runner.invoke(app, ["--local", "init", "focus", "--template", "focus"])
+    assert "minibox --local deploy --dry-run --json" in " ".join(result.output.split())
+    preview = cli("--local")["next"]["command"]
+    assert preview == "minibox --local deploy --dry-run --json"
+    plan = cli("--local", "deploy", "--dry-run")
+    assert plan["status"] == "planned" and plan["access"] == "local" and "server" not in plan
+    assert runtime.states() == [] and activity.recent(runtime.ROOT) == []
+    row = cli("--local", "deploy")
+    docker.run.side_effect = None
+    docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
+    assert cli("--local", "check", "focus")["http"] == "passed"
+    assert cli("--local", "open", "focus", "--dry-run")["url"] == row["url"]
+    assert cli("--local", "stop", "focus", "--dry-run")["projects"] == [row["project"]]
+    assert [event["kind"] for event in activity.recent(runtime.ROOT)] == ["deployed"]
+    assert cli("--local", "stop", "focus")["status"] == "stopped"
+    assert cli("server", "list")["default"] == "home"
+    assert Path("public/index.html").exists()
+    ssh.assert_not_called()
+    cloudflare.prepare.assert_not_called()
+    tailscale.enable.assert_not_called()

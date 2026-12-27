@@ -65,6 +65,7 @@ def test_idle_dashboard(report):
     result = runner.invoke(app, [])
     assert "ᵕ ᴥ ᵕ" in result.output
     assert "minibox init" in result.output
+    assert "minibox --local ui" in result.output
 
 
 def test_unavailable_docker_in_narrow_terminal(report, monkeypatch):
@@ -178,6 +179,7 @@ def test_dashboard_on_selected_mac(report, monkeypatch):
     assert data["next"]["command"] == "minibox tunnel blog --open"
     call.assert_called_once_with("mini", "top")
     assert "Server home" in runner.invoke(app, []).output
+    assert "minibox ui --server home" in runner.invoke(app, []).output
     assert "Server home" in runner.invoke(app, ["top"]).output
     assert "Server home" not in runner.invoke(app, ["--local"]).output
     monkeypatch.setenv("SSH_CONNECTION", "present")

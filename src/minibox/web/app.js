@@ -1,7 +1,13 @@
 "use strict";
 const byId = (id) => document.getElementById(id);
 const server = document.body.dataset.server;
+const sharedView = location.hostname !== "127.0.0.1";
 const targetFlag = server ? " --server " + server : "";
+const cli = server ? "minibox" : "minibox --local";
+const target = server
+  ? "the saved Minibox server " + server + " via SSH"
+  : "this Mac with minibox --local";
+if (sharedView) byId("location").textContent = "Hosting Mac";
 if (server) {
   byId("location").textContent = "SSH · " + server;
   byId("machine").textContent = "SSH · " + server;
@@ -12,6 +18,67 @@ function node(tag, text, cls) {
   if (text !== undefined) item.textContent = text;
   if (cls) item.className = cls;
   return item;
+}
+
+// Requests are plain text. The user chooses what to paste into their agent.
+function request(id, title, prompt) {
+  const box = byId(id);
+  if (box.dataset.prompt === prompt) return;
+  box.dataset.prompt = prompt;
+  box.classList.add("request");
+  const text = node("p", prompt);
+  const copy = node("button", "Copy request");
+  copy.type = "button";
+  const note = node("small", "Paste into your agent. Nothing runs here.");
+  note.setAttribute("role", "status");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      note.textContent = "Copied. Paste into your agent to review.";
+    } catch {
+      const selection = window.getSelection();
+      selection.selectAllChildren(text);
+      note.textContent =
+        "Request selected. Copy it, then paste into your agent.";
+    }
+  };
+  box.replaceChildren(node("b", title), text, copy, note);
+}
+
+function renderRequests(data) {
+  const first = byId("first-app");
+  first.hidden = sharedView || !!server || data.apps.length > 0;
+  if (!first.hidden) {
+    const ready = data.docker_ready && !data.issues.length;
+    request(
+      "first-app",
+      ready
+        ? "Try a Focus timer with your agent"
+        : "Check this Mac with your agent",
+      ready
+        ? "Check that focus is unused on this Mac. Create the Focus starter in a fresh folder. Run minibox --local deploy --dry-run --json. Show me the source, access, memory limit and how to stop it. Wait for my approval before deploying. Keep it local."
+        : "Use minibox --local to check Docker and explain what needs attention. Show me a plan without changing anything.",
+    );
+  }
+  byId("setup-request").hidden = sharedView;
+  if (!sharedView) {
+    request(
+      "setup-request",
+      "Review setup with your agent",
+      "Use Minibox to review setup on " +
+        target +
+        ". Explain what is ready and suggest one next step. Do not change anything.",
+    );
+  }
+  const event = historyRows.find((row) => row.source === "agent");
+  const link = byId("latest-agent");
+  link.hidden = !event;
+  if (event) {
+    link.textContent =
+      ["Latest agent activity", event.app, activityLabels[event.kind]]
+        .filter(Boolean)
+        .join(" · ") + " ↓";
+  }
 }
 
 function metric(title, percent, detail) {
@@ -33,14 +100,20 @@ function safeUrl(app) {
       const route = app.routes.find((item) => !item.restricted);
       if (!route) return null;
       const link = new URL(route.url);
-      return link.protocol === "https:" && !link.username && !link.password &&
-        link.pathname === "/" && !link.search && !link.hash ? link : null;
+      return link.protocol === "https:" &&
+        !link.username &&
+        !link.password &&
+        link.pathname === "/" &&
+        !link.search &&
+        !link.hash
+        ? link
+        : null;
     }
     if (app.access === "external") return null;
     const url = new URL(app.url);
     if (url.username || url.password) return null;
     if (app.access === "local") {
-      if (server) return null;
+      if (server || sharedView) return null;
       return url.protocol === "http:" && url.hostname === "127.0.0.1"
         ? url
         : null;
@@ -91,9 +164,15 @@ function appRow(app, data) {
   } else if (app.routes?.some((route) => route.restricted)) {
     const hint = node("small", "Restricted paths", "host-only");
     const route = app.routes.find((item) => item.restricted);
-    hint.prepend(node("span", route.url.replace(/^https:\/\//, ""), "route-host"));
+    hint.prepend(
+      node("span", route.url.replace(/^https:\/\//, ""), "route-host"),
+    );
     row.append(hint);
-  } else if (server && ok && ["external", "local"].includes(app.access)) {
+  } else if (
+    (server || sharedView) &&
+    ok &&
+    ["external", "local"].includes(app.access)
+  ) {
     row.append(node("small", linked ? "Host probe" : "Host only", "host-only"));
   }
   return row;
@@ -108,7 +187,14 @@ function renderSetup(setup) {
   if (!setup) {
     byId("next").textContent = "Checklist unavailable";
     panel.append(
-      node("p", "Try minibox setup --dry-run" + targetFlag + " in Terminal."),
+      node(
+        "p",
+        "Try " +
+          cli +
+          " setup --dry-run" +
+          targetFlag +
+          " in Terminal on the appropriate Mac.",
+      ),
     );
     return;
   }
@@ -120,8 +206,10 @@ function renderSetup(setup) {
   const done = new Set(
     setup.tasks.filter((task) => task.status === "done").map((task) => task.id),
   );
-  byId("next").textContent = setup.next
-    ? "Next · " + titles.get(setup.next)
+  const next = setup.tasks.find((task) => task.id === setup.next);
+  byId("next").textContent = next
+    ? (next.verification === "manual" ? "Manual check · " : "Next · ") +
+      next.title
     : completed === total
       ? "All required checks complete"
       : "Waiting on prerequisites";
@@ -147,10 +235,8 @@ function renderSetup(setup) {
   panel.append(
     node(
       "p",
-      "Choose goals with minibox setup guide" +
-        targetFlag +
-        ". Run the steps below on " +
-        (server || "this Mac") +
+      "Live checks use saved preferences or defaults. Review proposed changes with your agent. Run these steps on " +
+        (server || "the hosting Mac") +
         ". Record manual checks only after verifying them.",
       "note",
     ),
@@ -282,6 +368,7 @@ function render(data) {
   byId("activity").hidden = !Array.isArray(data.activity);
   historyRows = data.activity || [];
   renderActivity();
+  renderRequests(data);
   renderSetup(data.setup);
   const n = data.apps.length;
   const healthy = data.apps.filter((app) => app.status === "running").length;
@@ -289,7 +376,7 @@ function render(data) {
   const load = data.load_1m;
   const minutes = Math.floor(data.uptime_seconds / 60);
   byId("machine").textContent =
-    [server && "SSH · " + server, data.model, data.chip]
+    [byId("location").textContent, data.model, data.chip]
       .filter(Boolean)
       .join(" · ") || "This Mac";
   byId("hero").className = problems ? "bad" : "good";
@@ -306,7 +393,7 @@ function render(data) {
     data.uptime_seconds == null
       ? null
       : "Up " + Math.floor(minutes / 60) + "h " + (minutes % 60) + "m",
-    data.docker_ready ? "Docker ready" : "Run minibox check" + targetFlag,
+    data.docker_ready ? "Docker ready" : "Run " + cli + " check" + targetFlag,
     n && data.docker_ready ? healthy + " of " + n + " checks passed" : null,
   ]
     .filter(Boolean)
@@ -333,16 +420,17 @@ function render(data) {
     ),
   );
   byId("count").textContent = n;
+  byId("apps").hidden = !byId("first-app").hidden;
+  byId("app-note").textContent = n
+    ? "Select an app for details. Checks run on the hosting Mac. Test shared access separately."
+    : "Only Minibox apps and linked services appear here. Ask your agent to check for other running containers.";
   byId("apps").replaceChildren(...data.apps.map((app) => appRow(app, data)));
-  if (!n)
+  if (!n && byId("first-app").hidden)
     byId("apps").append(
       node(
         "p",
         data.docker_ready
-          ? server
-            ? "No apps yet. Preview a project from this computer with minibox deploy --dry-run --json" +
-              targetFlag
-            : "Try a local timer in a fresh directory. Run minibox init --template focus in Terminal."
+          ? "No managed apps yet. Confirm the hosting Mac with your agent before previewing a project."
           : "Start Docker Desktop on the hosting Mac to check your apps.",
         "empty",
       ),
@@ -379,7 +467,7 @@ async function refresh() {
       ? "Could not refresh " +
         server +
         ". Check SSH, the dashboard process and the Minibox version on both Macs."
-      : "Could not refresh. Check that minibox ui is running in Terminal.";
+      : "Could not refresh. Check the dashboard on the hosting Mac.";
     byId("hero").className = "bad";
     byId("summary").textContent = byId("report").hidden
       ? "Dashboard unavailable"
@@ -395,7 +483,8 @@ refresh();
 
 const dialog = byId("inspector");
 const accessNotes = {
-  local: "Loopback only. Open this app on the hosting Mac.",
+  local:
+    "Bound to loopback on the hosting Mac. Other proxies may forward this port.",
   private: "Private via Tailscale. Verify access from an allowed device.",
   public: "Public route. Check the URL from another network.",
   protected:
@@ -441,13 +530,25 @@ function inspect(app, data) {
       : "Minibox · app and gateway",
   );
   if (server) fact("SSH server", server);
-  fact("Access", app.exposure === "unknown" ? "Audience unverified" :
-    accessNotes[app.exposure ?? app.access] ?? app.exposure);
+  fact(
+    "Access",
+    app.exposure === "unknown"
+      ? "Audience unverified"
+      : (accessNotes[app.exposure ?? app.access] ?? app.exposure),
+  );
   for (const route of app.routes ?? []) {
-    fact(route.provider, route.url + " · " + route.access +
-      (route.restricted ? " · restricted paths" : "") + " · " + route.source);
+    fact(
+      route.provider,
+      route.url +
+        " · " +
+        route.access +
+        (route.restricted ? " · restricted paths" : "") +
+        " · " +
+        route.source,
+    );
   }
-  if (app.route_drift) fact("Route change", "Expected private route missing or changed");
+  if (app.route_drift)
+    fact("Route change", "Expected private route missing or changed");
   for (const warning of data.route_warnings ?? []) fact("Discovery", warning);
   if (server && app.access === "local")
     fact(
@@ -486,13 +587,39 @@ function inspect(app, data) {
             ? "Failed. Inspect gateway logs for connection errors."
             : "Failed. Verify the app listens on its configured port and responds at /.",
   );
+  const appRequest = byId("app-request");
+  appRequest.hidden =
+    sharedView || !/^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(app.name);
+  if (!appRequest.hidden) {
+    const review =
+      "Use Minibox to inspect " +
+      app.name +
+      " on " +
+      target +
+      ". Explain any known routes and what access is unverified. ";
+    request(
+      "app-request",
+      linked ? "Review with your agent" : "Preview a stop with your agent",
+      review +
+        (linked
+          ? "Keep the Compose service and its registration unchanged."
+          : (server ? "In an SSH shell on that host, run " : "Run ") +
+            "minibox --local stop " +
+            app.name +
+            " --dry-run --json. Explain what would be removed and what would remain. Do not stop it."),
+    );
+  }
   const sources = byId("sources");
   sources.replaceChildren();
   byId("log-hint").textContent = data.logs_enabled
     ? "Last 30 lines by category, oldest first. Messages and request details stay hidden."
-    : "Start minibox ui" +
+    : "Start " +
+      cli +
+      " ui" +
       targetFlag +
-      " --logs to enable on-demand summaries. For full output use minibox logs " +
+      " --logs to enable on-demand summaries. For full output use " +
+      cli +
+      " logs " +
       app.name +
       targetFlag +
       " in Terminal.";

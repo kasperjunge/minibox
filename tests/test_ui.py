@@ -163,3 +163,28 @@ def test_logs_flag(monkeypatch):
     monkeypatch.setattr(ui, "serve", serve)
     assert CliRunner().invoke(app, ["ui", "--logs", "--no-open"]).exit_code == 0
     serve.assert_called_once_with(False, logs=True, destination=ANY)
+
+
+@pytest.mark.parametrize(
+    "agent,open_browser,expect_url", [(True, True, False), (False, True, True), (True, False, True)]
+)
+def test_dashboard_link_in_terminal_only(monkeypatch, capsys, agent, open_browser, expect_url):
+    monkeypatch.setenv("MINIBOX_ACTOR", "agent" if agent else "cli")
+    opened = threading.Event()
+
+    def launch(url):
+        assert url == http.url
+        opened.set()
+        return True
+
+    with ui.create_server() as http:
+        monkeypatch.setattr(ui, "create_server", lambda **kwargs: http)
+        monkeypatch.setattr(http, "serve_forever", lambda: None)
+        monkeypatch.setattr(ui.webbrowser, "open", launch)
+        ui.serve(open_browser, destination=ui.Destination(None))
+        if open_browser:
+            assert opened.wait(1)
+        else:
+            assert not opened.is_set()
+        output = capsys.readouterr().out
+        assert "this Mac" in output and (http.url in output) == expect_url

@@ -199,7 +199,9 @@ def create_server(
                 mime = ASSETS[route]
                 data = files("minibox").joinpath("web", route or "index.html").read_bytes()
                 if not route and instance:
-                    data = data.replace(b"Ctrl+C in Terminal to stop", b"Background service")
+                    data = data.replace(
+                        b"Ctrl+C in Terminal to stop the dashboard", b"Background service"
+                    )
                 if not route and destination.name:
                     data = data.replace(
                         b'data-server=""', f'data-server="{html.escape(destination.name)}"'.encode()
@@ -233,10 +235,18 @@ def create_server(
 def serve(open_browser: bool, *, logs: bool = False, destination: Destination):
     with create_server(logs=logs, destination=destination) as http:
         host = f"SSH · {destination.name}" if destination.name else "this Mac"
-        print(f"Minibox dashboard · {host} · Ctrl+C to stop\n{http.url}", flush=True)
+        # A browser launch by an agent must not put the bearer URL in its transcript.
+        print(f"Minibox dashboard · {host} · Ctrl+C to stop", flush=True)
+        if not open_browser or not activity.agent_requested():
+            print(http.url, flush=True)
+
+        def launch():
+            if not webbrowser.open(http.url):
+                print("Browser unavailable. Use ui --json for a read-only snapshot.", flush=True)
+
         try:
             if open_browser:
-                threading.Thread(target=webbrowser.open, args=(http.url,), daemon=True).start()
+                threading.Thread(target=launch, daemon=True).start()
             http.serve_forever()
         except KeyboardInterrupt:
             pass

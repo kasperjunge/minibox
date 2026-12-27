@@ -1,10 +1,17 @@
 # TensorBoard
 
-From this directory, build the image and pass the event directory on your Mac.
+Set `EVENT_DIR` to a dedicated event directory on this Mac. From this example directory, run
 
 ```sh
+: "${EVENT_DIR:?Set EVENT_DIR first}"
 docker build -t minibox-tensorboard:local .
-minibox deploy --data /path/to/event-directory
+minibox --local deploy --data "$EVENT_DIR" --dry-run --json
+```
+
+Check the directory and local access. If the preview looks right, run
+
+```sh
+minibox --local deploy --data "$EVENT_DIR"
 ```
 
 Open the local URL printed by `deploy` and check that your runs appear.

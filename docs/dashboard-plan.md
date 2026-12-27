@@ -23,7 +23,10 @@ A public status page would be a separate product decision.
   Tailscale access, explicit authorization, uninstall and recovery tests.
 - [x] **6. Activity.** Record deployments, incidents, recovery and agent actions
   locally with bounded retention. Distinguish observed events from inference.
-- [ ] **7. Management, if needed.** Evaluate against daily use. Require
+- [x] **7. Agent requests.** Show the last recorded agent action and let
+  people copy a request for a review, first app or stop preview. Approvals
+  stay in chat. The dashboard stays read-only.
+- [ ] **8. Management, if needed.** Evaluate against daily use. Require
   authentication, scoped actions, previews and confirmation before writes.
 
 ## Acceptance
@@ -50,8 +53,7 @@ the Python process. Raw text remains available via the CLI.
 
 Offline tests cover failed probes, disabled logs, source selection, bounds
 and error redaction. Headless Chrome exercised a temporary wheel at desktop
-and phone widths against one native and two linked services. The temporary
-Tailscale demo stays on iteration 1 with no log endpoint.
+and phone widths against one native and two linked services.
 
 ## Iteration 3 verification
 
@@ -89,3 +91,11 @@ rollbacks, Compose links, SSH forwarding and repeated monitor failures.
 Headless Chrome tested the installed wheel at desktop and phone widths
 with three live apps and isolated synthetic history. No live incident
 or remote deployment was triggered.
+
+## Iteration 7 verification
+
+Offline tests simulate a saved SSH default, browser launch, requests and
+shared views. A clean wheel on a Mac ran a disposable local timer with Docker.
+Headless Chrome checked desktop and phone layouts, the setup request, opening
+and starting Focus, the stop preview request and the agent activity after
+cleanup. No sign-in service, network sharing or second Mac was involved.

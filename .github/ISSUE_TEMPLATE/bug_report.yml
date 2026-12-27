@@ -1,0 +1,28 @@
+name: Bug report
+description: Tell us what went wrong during setup, deployment or daily use.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For suspected vulnerabilities, follow the [security policy](https://github.com/kasperjunge/minibox/security/policy).
+        Keep credentials, dashboard URLs, identities, hostnames, file paths and private app data out of the title and report.
+        Summarize diagnostics instead of attaching logs, screenshots, agent transcripts or JSON dumps.
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What happened and what did you expect?
+      description: Include any change that surprised you or was hard to undo.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How did you get there?
+      description: Describe the agent request or commands using made-up names. Mention whether you used a preview or applied changes.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the Minibox version or commit, macOS version, local or SSH mode and Docker Desktop version if known.

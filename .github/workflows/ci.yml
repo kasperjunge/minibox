@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      MINIBOX_ACTOR: agent
+      MINIBOX_SMOKE: "0"
+      UV_LOCKED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+          require-checksums: true
+          python-version: "3.13"
+          enable-cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: uv sync --locked
+      - name: Offline checks
+        env:
+          UV_OFFLINE: "1"
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pytest -rs
+          node --test tests/*.test.mjs
+      - name: Build source distribution and wheel
+        run: uv build
+      - name: Try the installed wheel outside the checkout
+        env:
+          UV_OFFLINE: "1"
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/wheel-env
+        run: |
+          uv sync --locked --no-dev --no-install-project
+          export PATH="$UV_PROJECT_ENVIRONMENT/bin:$PATH"
+          uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" --no-deps dist/*.whl
+          uv pip check --python "$UV_PROJECT_ENVIRONMENT/bin/python"
+          mkdir "$RUNNER_TEMP/focus"
+          cd "$RUNNER_TEMP/focus"
+          minibox --help
+          minibox --local init --template focus --json > result.json
+          python - <<'PY'
+          import json
+          from importlib.metadata import distribution
+          from importlib.resources import files
+          from pathlib import Path
+          from minibox import starters, ui
+
+          package = distribution("minibox")
+          assert package.metadata["License-Expression"] == "MIT"
+          assert any(str(f).endswith(".dist-info/licenses/LICENSE") for f in package.files)
+          app = json.loads(Path("result.json").read_text())
+          assert app["name"] == "focus" and app["access"] == "local"
+          assert Path("public/index.html").read_text() == starters.render("focus", "focus")
+          for name in starters.CATALOG:
+              assert starters.render(name, "demo")
+          for asset in ui.ASSETS:
+              assert files("minibox").joinpath("web", asset or "index.html").read_bytes()
+          PY

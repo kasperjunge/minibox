@@ -10,3 +10,8 @@ dist/
 *.key
 /minibox.yaml
 /homedeploy.yaml
+*.backup
+/routes.json
+/plan.yaml
+/.minibox/
+/.homedeploy/

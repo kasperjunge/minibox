@@ -1,6 +1,6 @@
 # 🐹 minibox ideas
 
-Temporary project tracker · Started 2026-12-26
+Early ideas · 2026-12-26. See the [current roadmap](journeys.md).
 
 ## 1. Meet Mochi
 

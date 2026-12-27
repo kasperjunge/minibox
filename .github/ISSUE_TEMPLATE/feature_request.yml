@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest an improvement to the agent, CLI or dashboard.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use fictional examples. Omit identities, hostnames, file paths, URLs, credentials and raw diagnostics.
+        For suspected vulnerabilities, follow the [security policy](https://github.com/kasperjunge/minibox/security/policy).
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Where does the current experience get in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: How should it work?
+      description: What should an agent handle? What would you like to see, approve or undo yourself?

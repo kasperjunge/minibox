@@ -6,7 +6,7 @@
     <title>Minibox — Your own little cloud</title>
     <meta
       name="description"
-      content="Turn your Mac mini into a personal server. Plan your setup, host a website or deploy an app with Minibox."
+      content="Ask your agent to host an app on your Mac mini. Review the plan, approve changes and follow progress on a private dashboard."
     />
     <link rel="icon" href="assets/mochi.png" />
     <link rel="stylesheet" href="site.css" />
@@ -24,7 +24,7 @@
             <path fill="#27ae70" d="M24 10h4v4h-4z" /></svg
           >minibox</a
         >
-        <a href="#start">Get started</a><a href="#example">Example</a
+        <a href="#start">Get started</a><a href="#example">Dashboard</a
         ><a href="https://github.com/kasperjunge/minibox#readme">Docs ↗</a>
         <a class="github" href="https://github.com/kasperjunge/minibox"
           >GitHub ↗</a
@@ -35,14 +35,17 @@
       <section class="sky">
         <div class="wrap hero">
           <div class="intro">
+            <span class="alpha">Minibox alpha</span>
             <h1>Your own<br />little cloud<span>.</span></h1>
             <p>
-              Turn your Mac mini into a personal server. Host websites, run apps
-              and deploy from your laptop.
+              Ask your agent to host an app on your Mac mini. Approve changes in
+              chat and follow progress on your private dashboard.
             </p>
             <div class="buttons">
-              <a class="button" href="#start">Get started ↓</a
-              ><a class="button light" href="#plan" id="ai">✦ Set up with AI</a>
+              <a class="button" href="#instructions" id="ai"
+                >Get the agent prompt ↓</a
+              >
+              <a class="button light" href="#start">Explore options</a>
             </div>
           </div>
           <div class="scene">
@@ -102,7 +105,7 @@
               /></svg
             >I just got a Mac mini<small>Set up a dedicated server.</small></a
           >
-          <a href="#plan" data-path="own"
+          <a href="#plan" data-path="own" aria-current="true"
             ><svg viewBox="0 0 32 32">
               <path d="M4 5h24v17H4zM16 22v5m-6 0h12M9 11l3 3-3 3m7 0h5" /></svg
             >I already have a Mac<small>Try a local app first.</small></a
@@ -117,13 +120,15 @@
         </div>
       </section>
       <section class="wrap block" id="plan" tabindex="-1">
-        <h2 id="heading">Plan your Mac setup</h2>
+        <h2 id="heading">Try your first local app</h2>
         <p id="context">
-          Start with a local app. Personal mode keeps your Mac’s power settings.
+          Start with a Focus timer on this Mac. Keep your existing power
+          settings.
         </p>
         <noscript
-          >Enable JavaScript for the planner or run minibox setup guide in
-          Terminal.</noscript
+          >Enable JavaScript for the planner or follow the
+          <a href="https://github.com/kasperjunge/minibox#readme">setup guide</a
+          >.</noscript
         >
         <div class="grid">
           <form id="options">
@@ -156,56 +161,72 @@
                 ><input type="checkbox" name="recovery" /> Sleep and restart
                 recovery</label
               >
+              <small
+                >These checks never enable sharing or change power settings.
+                Remote access and sharing are in beta. Recovery is
+                experimental.</small
+              >
             </fieldset>
             <a class="button light" id="download" download="plan.yaml"
               >Download plan.yaml ↓</a
             >
-            <small>Built in your browser. No sign-up or upload.</small>
+            <small>Your plan stays in this browser until you share it.</small>
           </form>
-          <div class="instructions">
-            <div class="modes">
-              <button aria-pressed="true" id="terminal">Terminal</button
-              ><button aria-pressed="false" id="agent">AI agent</button>
+          <div class="instructions" id="instructions" tabindex="-1">
+            <div class="modes" role="group" aria-label="Choose instructions">
+              <button aria-pressed="true" id="agent">Agent prompt</button>
+              <button aria-pressed="false" id="terminal">Terminal</button>
             </div>
             <p id="step"></p>
-            <pre id="output"></pre>
-            <button id="copy" class="button">Copy commands</button>
+            <button id="copy" class="button">Copy prompt</button>
             <span id="feedback" role="status"></span>
+            <pre id="output"></pre>
             <p id="after"></p>
-            <details>
+            <details id="install">
               <summary>Install Minibox on your Mac</summary>
               <p>
                 Install <a href="https://docs.astral.sh/uv/">uv</a> and start
                 <a href="https://www.docker.com/products/docker-desktop/"
                   >Docker Desktop</a
-                >. Run these commands once in a fresh directory.
+                >. For a first install, run these commands from a fresh
+                directory.
               </p>
               <pre>
-git clone https://github.com/kasperjunge/minibox.git
-cd minibox
-uv tool install --python 3.13 .
-minibox
-cd ..</pre
+git clone https://github.com/kasperjunge/minibox.git &amp;&amp;
+  cd minibox &amp;&amp; uv tool install --python 3.13 .</pre
               >
               <p>
-                For Codex,
-                <a href="https://github.com/kasperjunge/minibox#use-an-agent"
-                  >link the Minibox skill</a
-                >
-                and start a new session.
+                Run <code>minibox --local ui</code> in a separate terminal. Keep
+                its URL private. Ctrl+C stops the dashboard.
               </p>
             </details>
-            <details>
-              <summary>Try a local focus timer</summary>
-              <p>With Docker ready, start in a fresh directory on the Mac.</p>
-              <pre>mkdir focus &amp;&amp; cd focus
-minibox init --template focus
-minibox deploy --dry-run --json</pre>
-              <p>Check that access is local and the name is unused. Then run</p>
-              <pre>minibox deploy
-minibox open focus
-minibox</pre>
-              <p>Run <code>minibox stop focus</code> when done. Your source files stay in place.</p>
+            <details id="demo">
+              <summary>Try the Focus timer in Terminal</summary>
+              <p>
+                Run <code>minibox --local status</code>. If Docker is ready and
+                the name <code>focus</code> is unused, start outside the
+                repository.
+              </p>
+              <pre>
+mkdir focus &amp;&amp; cd focus &amp;&amp;
+  minibox --local init --template focus &amp;&amp;
+  minibox --local deploy --dry-run --json</pre
+              >
+              <p>
+                Check the source, name and local access. If the plan looks
+                right, run
+              </p>
+              <pre>
+minibox --local deploy &amp;&amp;
+  minibox --local check focus &amp;&amp;
+  minibox --local open focus</pre
+              >
+              <p>
+                Check that the timer opens. Preview removal with
+                <code>minibox --local stop focus --dry-run --json</code>. Run
+                <code>minibox --local stop focus</code> to stop it. Your source
+                files stay in place.
+              </p>
             </details>
           </div>
         </div>
@@ -218,17 +239,15 @@ minibox</pre>
           <img alt="" src="assets/mochi-deploy.gif" width="155" height="155"
         /></picture>
         <div>
-          <h2>Running on a Mac mini</h2>
+          <h2>See what your agent did</h2>
           <p>
-            Gammeldansk serves training metrics from TensorBoard through a
-            Cloudflare Tunnel. You can explore the public dashboard without
-            signing in.
+            Open the setup checklist, check app health and review recent
+            activity on the read-only dashboard. Ask your agent to pause,
+            explain a change or stop the timer. Closing the dashboard leaves
+            apps running.
           </p>
-          <a href="https://gammeldansk.kasperjunge.com/">Open Gammeldansk ↗</a>
-          ·
-          <a
-            href="https://github.com/kasperjunge/minibox/tree/main/examples/tensorboard"
-            >See the TensorBoard example ↗</a
+          <a href="https://github.com/kasperjunge/minibox#dashboard"
+            >Explore the dashboard ↗</a
           >
         </div>
       </section>

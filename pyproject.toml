@@ -3,6 +3,13 @@ name = "minibox"
 version = "0.1.0"
 description = "Host websites and apps on your Mac mini"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3.13",
+]
 requires-python = ">=3.13"
 dependencies = [
   "psutil>=7,<9",
@@ -11,6 +18,10 @@ dependencies = [
   "rich>=14,<16",
   "typer>=0.29.5,<1",
 ]
+
+[project.urls]
+Repository = "https://github.com/kasperjunge/minibox"
+Issues = "https://github.com/kasperjunge/minibox/issues"
 
 [project.scripts]
 minibox = "minibox.cli:app"

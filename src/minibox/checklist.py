@@ -162,7 +162,7 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
                 title,
                 None if check["status"] == "unknown" else check["status"] == "ok",
                 check["message"]
-                + f" Preview with minibox setup power --only {key} --dry-run --json.",
+                + f" Preview with minibox --local setup power --only {key} --dry-run --json.",
             )
     review = []
     if checks["filevault"]["value"] is not True:
@@ -175,7 +175,7 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
         "docker.ready",
         "Docker and Compose ready",
         engine.ready,
-        "Start Docker Desktop and run minibox check on the host.",
+        "Start Docker Desktop and run minibox --local check on the host.",
     )
     add(
         "docker.capacity",
@@ -242,7 +242,7 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
         "apps.first",
         "Deploy a first app",
         bool(engine.apps),
-        "In a fresh directory run minibox init --template focus. Preview with minibox deploy --dry-run --json before deploying.",
+        "Ask your agent to preview a local Focus timer on the host. Review the plan before deploying.",
         requires=("docker.capacity",),
     )
     apps = sorted(engine.apps, key=lambda a: a.name)
@@ -255,9 +255,9 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
             if app.access == "external"
             else f"{name} · {'tunnel' if app.access in ('public', 'protected') else 'gateway'} health",
             app.running,
-            f"Inspect minibox logs {name}."
+            f"Inspect minibox --local logs {name}."
             if app.access == "external"
-            else f"Inspect minibox logs {name} and minibox logs {name} --gateway.",
+            else f"Inspect minibox --local logs {name} and minibox --local logs {name} --gateway.",
             requires=("apps.first",),
         )
     for app in apps:
@@ -273,13 +273,13 @@ def build(facts: Observations, plan: Plan) -> tuple[list[dict], list[str]]:
                 instruction = (
                     "Boot session saved. After the planned reboot, verify the app responds."
                     if progress.reboot_pending
-                    else f"Run minibox check {name} --manual --begin-reboot before a planned reboot. Check the app afterwards."
+                    else f"Run minibox --local check {name} --manual --begin-reboot before a planned reboot. Check the app afterwards."
                 )
             add(
                 f"{key}.{step}",
                 f"{name} · {TITLES[step]}",
                 step in progress.passed,
-                f"{instruction} After verifying, record with minibox check {name} --manual --pass {step}.",
+                f"{instruction} After verifying, record with minibox --local check {name} --manual --pass {step}.",
                 "manual",
                 (key,),
             )
