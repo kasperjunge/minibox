@@ -28,6 +28,6 @@ Minibox uses Docker Desktop and uv. Your agent can help you get both ready.
 After you approve the deployment, open the timer under **Apps**. Check **Activity** to see what your agent
 changed. To reopen the [dashboard](docs/dashboard.md), run `minibox --local ui`.
 
-[The Minibox website](https://minibox.kasperjunge.com) runs on a Mac mini using Minibox.
+[Visit the Minibox website](https://kasperjunge.github.io/minibox/)
 
 [Setup](docs/setup.md) · [Hosting](docs/hosting.md) · [Security](SECURITY.md) · [Alpha notes](CHANGELOG.md) · [MIT](LICENSE)
