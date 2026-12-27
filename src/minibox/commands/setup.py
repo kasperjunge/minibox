@@ -123,6 +123,4 @@ def setup(
 
 
 def register(app: typer.Typer) -> None:
-    app.command(
-        rich_help_panel=START, short_help="Prepare your Mac. Use setup guide to choose goals."
-    )(setup)
+    app.command(rich_help_panel=START, short_help="Prepare your Mac mini")(setup)

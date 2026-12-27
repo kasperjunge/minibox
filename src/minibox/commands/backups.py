@@ -51,6 +51,6 @@ def register(app: typer.Typer) -> None:
     app.command(hidden=True)(rollback)
     app.command(
         rich_help_panel=ADVANCED,
-        short_help="Save a manifest and static files.",
+        short_help="Back up a manifest and site files",
         epilog="Excludes images and mounted data. See minibox restore --help and minibox rollback --help.",
     )(backup)

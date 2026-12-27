@@ -25,6 +25,13 @@ from .commands.common import (
 class MiniboxGroup(TyperGroup):
     """Format parser failures before a command callback can handle them."""
 
+    def format_help(self, ctx, formatter):
+        from .help import guide
+
+        with out.capture() as capture:
+            out.print(guide(ctx, out.width))
+        formatter.write(capture.get())
+
     def main(self, args=None, *, standalone_mode=True, **kwargs):
         argv = list(sys.argv[1:] if args is None else args)
         options = argv[: argv.index("--")] if "--" in argv else argv
@@ -54,12 +61,10 @@ app = typer.Typer(
 @app.callback()
 def main(
     ctx: typer.Context,
-    local: Annotated[
-        bool, typer.Option("--local", help="Ignore the saved default for this invocation.")
-    ] = False,
+    local: Annotated[bool, typer.Option("--local", help="Use this Mac for one command.")] = False,
     json_output: Json = False,
     no_mascot: Annotated[
-        bool, typer.Option("--no-mascot", help="Hide Mochi on the dashboard.")
+        bool, typer.Option("--no-mascot", is_eager=True, help="Hide Mochi.")
     ] = False,
 ):
     """Show the dashboard for the selected Mac."""
@@ -121,7 +126,7 @@ setup.register(app)
 apps.register(app)
 
 
-@app.command("ui", rich_help_panel=HOST)
+@app.command("ui", rich_help_panel=HOST, short_help="Open the web dashboard")
 def web_dashboard(
     action: Annotated[
         Literal["install", "status", "url", "remove"] | None, typer.Argument()

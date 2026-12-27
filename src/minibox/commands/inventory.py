@@ -7,7 +7,7 @@ import typer
 
 from .. import inventory
 from ..targets import Destination
-from .common import HOST, Json, Target, emit, errors
+from .common import APPS, Json, Target, emit, errors
 
 
 def route_line(route: dict) -> str:
@@ -90,4 +90,6 @@ def inspect_app(name: str, target: Target = None, json_output: Json = False):
 def register(app: typer.Typer, server: typer.Typer):
     server.command("routes")(routes)
     server.command("inventory")(services)
-    app.command("inspect", rich_help_panel=HOST)(inspect_app)
+    app.command("inspect", rich_help_panel=APPS, short_help="See app health and routes")(
+        inspect_app
+    )

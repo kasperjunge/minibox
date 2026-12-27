@@ -235,3 +235,26 @@ def test_status_layout(report, monkeypatch, width):
     report.update(apps=[], docker_error="Check Desktop", memory_mb=None, docker_mb=None)
     offline = runner.invoke(app, ["status"]).output
     assert "Docker unavailable" in offline and "Check Desktop" in offline
+
+
+@pytest.mark.parametrize("width", [40, 56, 80, 94, 180])
+def test_command_guide(width, monkeypatch):
+    from rich.cells import cell_len
+    from typer.main import get_command
+
+    from minibox import remote
+
+    monkeypatch.setenv("COLUMNS", str(width))
+    monkeypatch.setattr(remote, "default_server", Mock(side_effect=AssertionError))
+    result = runner.invoke(app, ["--help"], catch_exceptions=False)
+    assert result.exit_code == 0
+    assert max(map(cell_len, result.output.splitlines())) <= min(width, 104)
+    assert ("• ᴥ •" in result.output) == (width >= 53)
+    assert "minibox status --watch" in result.output
+    assert "minibox COMMAND --help" in result.output
+    assert "minibox deploy --dry-run --json" in result.output
+    assert "--json" in result.output and "<bool>" not in result.output
+    for name, command in get_command(app).commands.items():
+        if not command.hidden:
+            assert name in result.output.split()
+    assert "ᴥ" not in runner.invoke(app, ["--no-mascot", "--help"]).output

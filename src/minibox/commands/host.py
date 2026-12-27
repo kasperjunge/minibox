@@ -50,7 +50,7 @@ def ssh(
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview without connecting.")] = False,
     json_output: Json = False,
 ):
-    """Open an SSH shell on a saved Mac. Omit NAME for a single server. Use --dry-run with --json."""
+    """Open an SSH shell on your mini. Omit NAME for a single server. Use --dry-run with --json."""
     with errors(json_output):
         if ctx.find_root().obj["local"]:
             raise ValueError("An SSH connection requires a remote server. Omit --local.")
@@ -522,18 +522,16 @@ def register(app: typer.Typer) -> None:
     app.command(
         "status",
         rich_help_panel=HOST,
-        short_help="See host resources, apps and URLs. Use --watch for live updates.",
+        short_help="View resources, apps and URLs",
         epilog="Use minibox top for the compact dashboard.",
     )(server_status)
     app.command(
         "check",
         rich_help_panel=HOST,
-        short_help="Check the selected Mac or a named app.",
+        short_help="Check server or app health",
         epilog="Use minibox doctor for Docker tools. Run check NAME --manual for acceptance tests.",
     )(check)
-    app.command("connect", rich_help_panel=HOST, short_help="Open an SSH shell on a saved Mac.")(
-        ssh
-    )
+    app.command("connect", rich_help_panel=HOST, short_help="Open an SSH shell on your mini")(ssh)
 
     inventory.register(app, server_app)
     app.add_typer(
@@ -541,6 +539,7 @@ def register(app: typer.Typer) -> None:
         name="server",
         rich_help_panel=ADVANCED,
         help="Configure hosts, monitoring and recovery.",
+        short_help="Pair, inventory and manage the mini",
         epilog="For experimental before-login hosting see minibox headless --help.",
     )
 

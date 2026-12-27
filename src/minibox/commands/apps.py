@@ -428,19 +428,17 @@ def register(app: typer.Typer) -> None:
     app.command(hidden=True)(watch)
     app.command("list", hidden=True)(list_apps)
     app.command("tunnel", hidden=True)(tunnel_app)
-    app.command(rich_help_panel=START, short_help="Create an app or browse templates with --list.")(
-        init
-    )
+    app.command(rich_help_panel=START, short_help="Start from a template or image")(init)
     app.command(
         rich_help_panel=START,
-        short_help="Deploy to the selected Mac. Loopback access by default.",
+        short_help="Deploy · loopback by default",
         epilog="Use minibox watch for local edits or minibox check NAME to recheck a Cloudflare site.",
     )(deploy)
     app.command(
         "open",
         rich_help_panel=APPS,
-        short_help="Open an app deployed on this Mac.",
+        short_help="Open an app on this Mac",
         epilog="For a remote loopback app use minibox tunnel NAME --server ALIAS --open.",
     )(open_app)
-    app.command(rich_help_panel=APPS)(logs)
-    app.command(rich_help_panel=APPS, short_help="Stop an app and remove its local services.")(stop)
+    app.command(rich_help_panel=APPS, short_help="Read recent app logs")(logs)
+    app.command(rich_help_panel=APPS, short_help="Remove an app from this Mac")(stop)
