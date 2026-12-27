@@ -1,5 +1,38 @@
 # Setup and existing services
 
+## Install and try Minibox in Terminal
+
+For a first installation with Git, uv and Docker Desktop, run
+
+```sh
+git clone https://github.com/kasperjunge/minibox.git &&
+  cd minibox && uv tool install --python 3.13 . &&
+  minibox --local ui
+```
+
+In a second terminal outside the checkout, run `minibox --local status`.
+If Docker is ready and the name `focus` is unused, create a new folder.
+
+```sh
+mkdir focus && cd focus &&
+  minibox --local init --template focus &&
+  minibox --local deploy --dry-run --json
+```
+
+Check the source, local access and memory budget. Keep `--local` throughout.
+A [saved SSH default](remote.md#deploy-from-the-laptop) can send files
+to a different Mac even during a preview. If the plan looks right, run
+
+```sh
+minibox --local deploy &&
+  minibox --local check focus &&
+  minibox --local open focus
+```
+
+The preview port is provisional. Edit `public/index.html` and refresh the
+timer. Preview removal with `minibox --local stop focus --dry-run --json`.
+Run `minibox --local stop focus` to remove its containers and keep the files.
+
 ## Install the skill for future sessions
 
 The [Minibox skill](../skills/minibox/SKILL.md) guides an agent through server
