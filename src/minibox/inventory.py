@@ -19,18 +19,76 @@ def overview(host: health.Host, *, include_urls: bool = True, inventory: bool = 
         ):
             row["route_drift"] = None
     report["route_warnings"] = warnings
-    if inventory:
-        report["routes"] = entries
-        report["containers"] = []
+    pending = {
+        app.name: app.compose_project
+        for row, app in zip(report["apps"], apps, strict=True)
+        if app.compose_project
+        and not app.route_service
+        and not row["routes"]
+        and app.container_status == "running"
+    }
+    # Container names belong to the full inventory, not the dashboard's matched routes.
+    if not inventory:
+        entries = [route.copy() for route in entries if not route["app"]]
+    observed = []
+    if inventory or (pending and any(not r["app"] and not r["ambiguous"] for r in entries)):
         if host.engine.ready:
             try:
-                report["containers"] = containers(apps, entries)
+                observed = containers(apps, entries)
             except (OSError, RuntimeError, ValueError, KeyError, TypeError):
                 warnings.append("Docker inventory unavailable")
         else:
             warnings.append("Docker unavailable")
+    if observed and pending:
+        reviews = proxy_reviews(apps, observed, entries)
+        for row in report["apps"]:
+            project = pending.get(row["name"])
+            if project in reviews:
+                row["route_review"] = reviews[project]
+    if inventory:
+        report["routes"] = entries
+        report["containers"] = observed
         report.pop("docker_error", None)
     return report
+
+
+def proxy_reviews(
+    apps: tuple[health.AppState, ...], observed: list[dict], entries: list[dict]
+) -> dict:
+    """Group unmatched origins by Compose project without assigning ownership."""
+    projects = Counter(app.compose_project for app in apps if app.compose_project)
+    replicas = Counter((c["project"], c["service"]) for c in observed)
+    by_name = {c["container"]: c for c in observed}
+    candidates = {}
+    for route in entries:
+        container = by_name.get(route.get("container"))
+        if route["app"] or route["ambiguous"] or not container or container["app"]:
+            continue
+        project, service = container["project"], container["service"]
+        if project not in projects or not service:
+            continue
+        candidates.setdefault(project, []).append((container, route))
+
+    reviews = {}
+    for project, matches in candidates.items():
+        container, _ = matches[0]
+        service = container["service"]
+        suggest = (
+            projects[project] == 1
+            and replicas[project, service] == 1
+            and container["single_binding"]
+            and all(c["service"] == service for c, _ in matches)
+            and any(not route["restricted"] for _, route in matches)
+        )
+        reviews[project] = {
+            "project": project,
+            "suggested_service": service if suggest else None,
+            "candidates": [
+                {"service": c["service"], "url": r["url"], "restricted": r["restricted"]}
+                for c, r in matches
+            ],
+        }
+    return reviews
 
 
 def containers(apps: tuple[health.AppState, ...], entries: list[dict]) -> list[dict]:
@@ -39,6 +97,9 @@ def containers(apps: tuple[health.AppState, ...], entries: list[dict]) -> list[d
     template = '{{.Names}}|{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.Ports}}'
     result = []
     projects = {app.project: app.name for app in apps if app.project}
+    for app in apps:
+        if app.compose_project and app.route_service:
+            projects[f"compose:{app.compose_project}:{app.route_service}"] = app.name
     for line in docker.run("ps", "--format", template).splitlines():
         name, project, service, ports = line.split("|", 3)
         if not all(re.fullmatch(r"[a-zA-Z0-9_.-]*", value) for value in (name, project, service)):
@@ -52,6 +113,7 @@ def containers(apps: tuple[health.AppState, ...], entries: list[dict]) -> list[d
                 "service": service or None,
                 "app": owner,
                 "loopback_ports": bindings,
+                "single_binding": len(bindings) == 1 and ports.count("->") == 1,
             }
         )
     counts = Counter(port for row in result for port in row["loopback_ports"])

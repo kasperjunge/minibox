@@ -159,6 +159,9 @@ function appRow(app, data) {
     link.rel = "noopener noreferrer";
     link.setAttribute("aria-label", link.textContent + " · " + app.name);
     row.append(link);
+  } else if (app.route_review) {
+    const label = app.route_review.suggested_service ? "Possible proxy" : "Review routes";
+    row.append(node("small", label, "host-only"));
   } else if (app.route_drift) {
     row.append(node("small", "Check route", "host-only"));
   } else if (app.routes?.some((route) => route.restricted)) {
@@ -547,6 +550,16 @@ function inspect(app, data) {
         route.source,
     );
   }
+  for (const candidate of app.route_review?.candidates ?? []) {
+    fact(
+      app.route_review.suggested_service ? "Possible proxy" : "Review routes",
+      candidate.service +
+        " · " +
+        candidate.url +
+        (candidate.restricted ? " · restricted paths" : "") +
+        " · Verify the proxy forwards to this app.",
+    );
+  }
   if (app.route_drift)
     fact("Route change", "Expected private route missing or changed");
   for (const warning of data.route_warnings ?? []) fact("Discovery", warning);
@@ -602,7 +615,9 @@ function inspect(app, data) {
       linked ? "Review with your agent" : "Preview a stop with your agent",
       review +
         (linked
-          ? "Keep the Compose service and its registration unchanged."
+          ? (app.route_review
+              ? "Check which proxy forwards to this app and preview the registration with --route-service. "
+              : "") + "Keep the Compose service and its registration unchanged."
           : (server ? "In an SSH shell on that host, run " : "Run ") +
             "minibox --local stop " +
             app.name +

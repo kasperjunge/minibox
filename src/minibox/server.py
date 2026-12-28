@@ -105,6 +105,7 @@ def observe_docker(*, stats: bool = False, probe: bool = False) -> health.Docker
                 url=row.get("url"),
                 local_port=row.get("local_port"),
                 route_port=route_port,
+                route_service=row.get("route_service"),
                 container_status=row.get("status", "unknown") if error is None else "unknown",
             )
         )

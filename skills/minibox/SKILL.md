@@ -78,6 +78,27 @@ Preview removal with `minibox ui remove` before applying.
 For a first demo follow [Try a local app](references/first-run.md#try-a-local-app).
 Keep the dashboard visible through preview, verification and handoff.
 
+## Find a missing Compose URL
+
+During onboarding or when a link is missing, run `minibox inspect NAME --json`.
+Use confirmed, unrestricted `routes` for opening the app. A host probe only
+checks health. Check `route_warnings` before drawing conclusions.
+
+- Read `route_review.candidates` and `route_review.suggested_service`.
+  A suggestion means one registered app and one likely proxy in the project.
+  Treat it as unverified.
+  If several services or apps are possible, trace each relevant route.
+  If no hint appears, check `server inventory --json` and `server routes --json`.
+- Verify the hostname and handler against the live listener, proxy binding
+  and upstream Compose service and port. Check path restrictions and auth.
+  Avoid printing secrets or private paths. If ownership is unclear, leave
+  the link unchanged and report the missing evidence.
+- For an authorized fix, preserve the original project, web service and
+  health path. Add `--route-service PROXY` to the host-side Compose command
+  below, preview, then apply the verified mapping. Recheck `inspect` and test
+  client access separately. An inventory or diagnosis stays read-only.
+  Changing listeners, DNS or who can reach the app needs separate authorization.
+
 ## Migrate existing services
 
 1. **Inventory the paired mini.** Start with `minibox server inventory --json`
@@ -114,8 +135,9 @@ Keep the dashboard visible through preview, verification and handoff.
    only a registration. Run `minibox status`, `minibox check NAME` and
    `minibox check --strict --require NAME`. Compare container identity, mounts
    and bindings. Check the scheduled sample too, since it may run a different
-   installation. Compose retains updates, backups and lifecycle. External
-   access is unknown. To roll back, preview `minibox server compose NAME --remove`
+   installation. Compose retains updates, backups and lifecycle. Check
+   for missing URLs as described above. To roll back, preview
+   `minibox server compose NAME --remove`
    and add `--apply` to unlink. Skip the native cutover steps for linked apps.
 6. **Stage and verify.** For a compatible app, use a unique local name, the
    deployment preview below and an isolated copy of any input. Compare

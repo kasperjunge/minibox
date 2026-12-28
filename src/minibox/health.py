@@ -22,6 +22,13 @@ class AppState:
     container_status: str = "unknown"
     local_port: int | None = None
     route_port: int | None = None
+    route_service: str | None = None
+
+    @property
+    def compose_project(self) -> str | None:
+        if self.access == "external" and self.project and self.project.startswith("compose:"):
+            return self.project.split(":")[1]
+        return None
 
     @property
     def running(self) -> bool:

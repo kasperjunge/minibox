@@ -123,3 +123,59 @@ def test_restricted_domain_on_terminal(monkeypatch):
     result = CliRunner().invoke(app, ["status"])
     assert "restricted paths" in result.output and route.url in result.output
     assert "Compose" in result.output and "unverified" in result.output
+
+
+def test_compose_proxy_review(monkeypatch):
+    from dataclasses import replace
+
+    from typer.testing import CliRunner
+
+    from minibox import docker, health, inventory, server
+    from minibox.cli import app
+
+    notes = replace(service(), project="compose:stack:web")
+    host = health.Host(health.DockerState(2048, (notes,)), 10, 40, 1, 1, 2048)
+    monkeypatch.setattr(server, "observe_host", lambda **kwargs: host)
+    monkeypatch.setattr(docker, "check_local", lambda: None)
+    bindings = [
+        "web|stack|web|127.0.0.1:8080->80/tcp",
+        "edge|stack|proxy|127.0.0.1:8090->80/tcp",
+        "other|elsewhere|proxy|127.0.0.1:8091->80/tcp",
+    ]
+    monkeypatch.setattr(docker, "run", lambda *args: "\n".join(bindings))
+    route = routes.Route("tailscale", "https://mini.example.org", "private", 8090)
+    found = [route, replace(route, url="https://other.example.org", port=8091)]
+    monkeypatch.setattr(routes, "discover", lambda: (found, []))
+    runner = CliRunner()
+    result = runner.invoke(app, ["inspect", "notes", "--json"], catch_exceptions=False)
+    row = json.loads(result.output)
+    assert row["routes"] == [] and row["exposure"] == "unknown"
+    assert row["route_review"] == {
+        "project": "stack",
+        "suggested_service": "proxy",
+        "candidates": [{"service": "proxy", "url": route.url, "restricted": False}],
+    }
+    assert "Possible proxy" in runner.invoke(app, ["inspect", "notes"]).output
+    report = json.loads(runner.invoke(app, ["server", "routes", "--json"]).output)
+    assert report["route_reviews"]["notes"] == row["route_review"]
+    assert all(r["app"] is None for r in report["routes"])
+
+    def observe(*apps):
+        sample = replace(host, engine=health.DockerState(2048, apps))
+        return inventory.overview(sample)["apps"][0]
+
+    assert "route_review" not in observe(replace(notes, route_service="proxy"))
+    assert "route_review" not in observe(replace(notes, container_status="unknown"))
+    second = replace(service("tasks", 8070), project="compose:stack:tasks")
+    assert observe(notes, second)["route_review"]["suggested_service"] is None
+    bindings.append("edge2|stack|admin|127.0.0.1:8092->80/tcp")
+    found.append(replace(route, url="https://admin.example.org", port=8092))
+    review = observe(notes)["route_review"]
+    assert review["suggested_service"] is None and len(review["candidates"]) == 2
+    found[:] = [replace(route, restricted=True)]
+    assert observe(notes)["route_review"]["suggested_service"] is None
+    found.append(replace(route, port=8092))
+    assert "route_review" not in observe(notes)
+    found[:] = [route, replace(route, url="https://direct.example.org", port=8080)]
+    direct = observe(notes)
+    assert "route_review" not in direct and direct["routes"][0]["port"] == 8080

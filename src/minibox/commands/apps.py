@@ -326,6 +326,8 @@ def list_apps(
                 r["url"] + (" (restricted paths)" if r["restricted"] else "")
                 for r in row.get("routes", [])
             ]
+            if row.get("route_review"):
+                links.append("Review routes with minibox inspect " + row["name"])
             if not links and row["access"] != "external" and not row.get("route_drift"):
                 links = [row["url"]]
             table.add_row(

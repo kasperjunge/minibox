@@ -125,3 +125,20 @@ test("a shared dashboard never offers local instructions or an app loopback link
   );
   assert.equal(ids.location.textContent, "Hosting Mac");
 });
+
+test("possible Compose proxies remain unlinked until verified", () => {
+  const { ids, show } = dashboard();
+  const url = "https://proxy.example.org";
+  const review = {
+    suggested_service: "edge",
+    candidates: [{ service: "edge", url }],
+  };
+  show({ apps: [{ ...focus, access: "external", route_review: review }] });
+  const row = ids.apps.children[0];
+  assert.equal(row.children.at(-1).textContent, "Possible proxy");
+  assert.equal(row.children.some((item) => item.href), false);
+  row.children[0].onclick();
+  assert.ok(ids.facts.children.some((item) => item.textContent.includes(url)));
+  assert.match(ids["app-request"].dataset.prompt, /--route-service/);
+  assert.doesNotMatch(ids["app-request"].dataset.prompt, /https|--apply/);
+});
