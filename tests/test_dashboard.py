@@ -109,6 +109,7 @@ def test_public_command_discovery(report):
         "open",
         "logs",
         "stop",
+        "app",
         "ui",
         "status",
         "check",

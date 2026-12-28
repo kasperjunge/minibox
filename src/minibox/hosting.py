@@ -65,8 +65,8 @@ def ready(config: dict) -> bool:
         client.close()
 
 
-def load() -> dict:
-    path = settings()
+def load(path: Path | None = None) -> dict:
+    path = path or settings()
     if path.is_symlink() or path.stat().st_uid != os.geteuid() or path.stat().st_mode & 0o077:
         raise ValueError("Check dashboard settings ownership and permissions (0600).")
     try:

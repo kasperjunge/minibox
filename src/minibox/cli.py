@@ -126,6 +126,24 @@ setup.register(app)
 apps.register(app)
 
 
+@app.command("app", rich_help_panel=HOST, short_help="Manage the Mac launcher")
+def mac_app(
+    action: Annotated[Literal["install", "status", "remove"], typer.Argument()],
+    dry_run: DryRun = False,
+    apply: Apply = False,
+    json_output: Json = False,
+):
+    """Manage Minibox.app on this Mac. Install and remove preview unless --apply."""
+    from . import launcher
+
+    with errors(json_output):
+        validate_mode(dry_run, apply)
+        if action == "status" and (apply or dry_run):
+            raise ValueError("Status is read-only.")
+        result = launcher.manage(action, apply)
+        typer.echo(json.dumps(result) if json_output else f"{result['path']} · {result['status']}")
+
+
 @app.command("ui", rich_help_panel=HOST, short_help="Open the web dashboard")
 def web_dashboard(
     action: Annotated[

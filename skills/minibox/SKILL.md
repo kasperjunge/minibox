@@ -78,6 +78,29 @@ Preview removal with `minibox ui remove` before applying.
 For a first demo follow [Try a local app](references/first-run.md#try-a-local-app).
 Keep the dashboard visible through preview, verification and handoff.
 
+## Give the dashboard a permanent home
+
+During onboarding, offer **Minibox.app** on the Mac the user works from.
+Use a stable installed CLI. Check `minibox app status --json`, then preview
+`minibox app install --dry-run --json`. When authorized, run
+`minibox app install --apply --json` and verify status. Leave unrelated
+apps alone. Open Minibox from Spotlight or Finder and offer to show how
+to pin it in the Dock. Never put a private URL in a shortcut.
+
+The launcher follows the saved default at each launch. Check the target
+first. On a paired laptop it serves a private local page over SSH. On the
+host it reuses the running dashboard. Otherwise it starts a loopback
+session that expires after five minutes without dashboard requests.
+Plain `minibox ui` also reuses a matching session and can exit immediately.
+Use `--local ui` for this Mac or `ui --server ALIAS` for a specific server.
+
+Offer the optional sign-in service separately on the hosting Mac. Check
+`minibox --local ui status --json` first. Preserve existing settings.
+Preview `minibox --local ui install --dry-run --json` if absent, apply
+when authorized and recheck status. The launcher needs neither a sign-in
+service nor sharing. Removal via `minibox app remove` previews by default
+and only affects the launcher.
+
 ## Find a missing Compose URL
 
 During onboarding or when a link is missing, run `minibox inspect NAME --json`.

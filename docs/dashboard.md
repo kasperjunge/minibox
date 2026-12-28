@@ -38,6 +38,30 @@ or `minibox --local ui --json` for one sample
 without starting a server. Press Ctrl+C in Terminal to stop the dashboard.
 See the [dashboard plan](dashboard-plan.md) for future iterations.
 
+## Open from Spotlight
+
+Install the launcher on the Mac you use. It opens the dashboard in your
+default browser. No separate hosting or network sharing is required.
+The CLI generates an unsigned launcher tied to its Python installation.
+Install it separately on each Mac. Remove it before moving the CLI, then
+reinstall it from the new location.
+
+```sh
+minibox app install --dry-run
+minibox app install --apply
+minibox app status
+```
+
+Press Command-Space and type **Minibox**, or drag **Minibox.app** from
+your home Applications folder to the Dock. The launcher follows the saved
+SSH default, falling back to this Mac only when no default is configured.
+It reuses the running dashboard for that target or starts a loopback
+session that closes after five minutes without requests.
+
+Plain `minibox ui` also reuses a running dashboard. When it starts a new
+one, keep the terminal open. `--logs` and `--no-open` start separate sessions.
+Use `minibox app remove --apply` to remove only the launcher.
+
 ## Activity
 
 The dashboard shows the latest five events. Filter by source or expand

@@ -56,3 +56,8 @@ Never overwrite a file or link. Record the link created for reversal. If Docker
 is already found, investigate Desktop sign-in, engine availability and context
 instead. Leave the context and socket unchanged. Repeat the SSH checks, doctor
 and status. Separate container state from HTTP reachability.
+
+## Reopen from Spotlight
+
+After verifying the saved default, offer [Minibox.app](../SKILL.md#give-the-dashboard-a-permanent-home)
+on the laptop. It follows that default over SSH without changing host sharing.

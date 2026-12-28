@@ -122,6 +122,7 @@ def create_server(
     token: str | None = None,
     external: str | None = None,
     instance: str | None = None,
+    background: bool = True,
 ) -> ThreadingHTTPServer:
     destination = destination or Destination(None)
     prefix = f"/{token or secrets.token_urlsafe(24)}/"
@@ -151,6 +152,7 @@ def create_server(
             ):
                 self.send_error(404)
                 return
+            http.last_visit = time.monotonic()
             route = self.path[len(prefix) :]
             if route == "snapshot":
                 with lock:
@@ -198,7 +200,7 @@ def create_server(
             elif route in ASSETS:
                 mime = ASSETS[route]
                 data = files("minibox").joinpath("web", route or "index.html").read_bytes()
-                if not route and instance:
+                if not route and instance and background:
                     data = data.replace(
                         b"Ctrl+C in Terminal to stop the dashboard", b"Background service"
                     )
@@ -228,12 +230,23 @@ def create_server(
     origins = {authority: origin}
     if external:
         origins[external.removeprefix("https://")] = external
+    http.last_visit = time.monotonic()
     http.url = origin + prefix
     return http
 
 
 def serve(open_browser: bool, *, logs: bool = False, destination: Destination):
-    with create_server(logs=logs, destination=destination) as http:
+    from . import launcher
+
+    session = (
+        launcher.session(destination, background=False)
+        if open_browser and not logs
+        else create_server(logs=logs, destination=destination)
+    )
+    with session as http:
+        if http is None:
+            print("Opened the running Minibox dashboard.")
+            return
         host = f"SSH · {destination.name}" if destination.name else "this Mac"
         # A browser launch by an agent must not put the bearer URL in its transcript.
         print(f"Minibox dashboard · {host} · Ctrl+C to stop", flush=True)

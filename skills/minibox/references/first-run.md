@@ -30,8 +30,8 @@ For an audit or preview, stay read-only and skip installation and the demo.
 ## Show the user
 
 Start `minibox --local ui` in a separate managed terminal on the user's Mac.
-Leave it running during setup. This opens a temporary, read-only browser
-dashboard. Never paste the link in chat. Point out **This Mac**, **Setup
+It can reopen an existing dashboard and exit. If it starts a temporary
+read-only dashboard, leave the terminal running during setup. Never paste the link in chat. Point out **This Mac**, **Setup
 checklist**, **Apps** and **Activity**. If the browser is unavailable, show
 a brief summary from `minibox --local ui --json` and give the user the
 command to open the dashboard themselves. Keep raw diagnostics private.
@@ -41,6 +41,10 @@ change next. Show proposed preferences in chat. The checklist follows the
 saved plan or defaults. Follow [setup](setup.md) for a requested plan or
 existing host. Don't replace preferences, install a background service,
 change power or enable sharing as part of a first app.
+
+Offer the Spotlight launcher on the user's Mac and an optional sign-in
+dashboard on the host. Follow [Give the dashboard a permanent home](../SKILL.md#give-the-dashboard-a-permanent-home).
+Keep either installation separate from the demo.
 
 ## Try a local app
 
@@ -64,5 +68,4 @@ change power or enable sharing as part of a first app.
   unverified. Offer to keep or stop the timer. To stop, preview
   `minibox --local stop focus --dry-run --json`, check the target, then run
   `minibox --local stop focus` only if requested. Verify it disappeared.
-  Keep the source files. Ctrl+C in the dashboard terminal stops only the
-  dashboard. Tell the user how to reopen it with `minibox --local ui`.
+  Keep the source files. Ctrl+C stops only a temporary dashboard started in that terminal. Tell the user how to reopen it with `minibox --local ui`.
