@@ -204,7 +204,9 @@ def web_dashboard(
         if json_output:
             typer.echo(json.dumps(destination.dashboard()))
         else:
-            ui.serve(not no_open, logs=logs, destination=destination)
+            from . import dashboard_sessions
+
+            dashboard_sessions.serve(not no_open, logs=logs, destination=destination)
 
 
 host.register(app)

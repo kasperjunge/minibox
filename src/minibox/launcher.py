@@ -1,23 +1,16 @@
 """Per-user macOS launcher. Resolve the dashboard at launch, never in the bundle."""
 
-import hashlib
 import os
 import plistlib
-import secrets
 import shlex
 import subprocess
 import sys
-import time
-import webbrowser
-from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import hosting, remote, runtime, ui
 from .targets import Destination
 
 BUNDLE = "org.minibox.launcher"
-IDLE = 300
 
 
 def bundle_files() -> dict[str, bytes]:
@@ -54,130 +47,75 @@ def build_icon(folder: Path, output: Path):
     subprocess.run(["/usr/bin/iconutil", "-c", "icns", icons, "-o", output], check=True)
 
 
+def installed(app: Path, files: dict[str, bytes]) -> bool:
+    """Only manage bundles with exactly our layout and launcher script."""
+    if not app.exists() and not app.is_symlink():
+        return False
+
+    error = "Existing Minibox.app differs. Review it in Finder before continuing."
+    if app.is_symlink() or not app.is_dir():
+        raise ValueError(error)
+    contents = app / "Contents"
+    expected_files = {contents / name for name in (*files, "Resources/Mochi.icns")}
+    expected_dirs = {contents, contents / "MacOS", contents / "Resources"}
+    actual = set(app.rglob("*"))
+    if actual != expected_files | expected_dirs or any(path.is_symlink() for path in actual):
+        raise ValueError(error)
+    if not all(path.is_file() for path in expected_files):
+        raise ValueError(error)
+    if any((contents / name).read_bytes() != data for name, data in files.items()):
+        raise ValueError(error)
+    return True
+
+
+def install(app: Path, files: dict[str, bytes]):
+    app.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=app.parent) as tmp:
+        stage = Path(tmp) / app.name
+        for name, data in files.items():
+            path = stage / "Contents" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        (stage / "Contents/MacOS/Minibox").chmod(0o755)
+        resources = stage / "Contents/Resources"
+        resources.mkdir()
+        try:
+            build_icon(Path(tmp), resources / "Mochi.icns")
+        except subprocess.CalledProcessError:
+            raise RuntimeError("Could not build the Mochi app icon.") from None
+        stage.rename(app)
+
+
+def remove(app: Path, files: dict[str, bytes]):
+    contents = app / "Contents"
+    for name in (*files, "Resources/Mochi.icns"):
+        (contents / name).unlink()
+    for folder in (contents / "Resources", contents / "MacOS", contents, app):
+        folder.rmdir()
+
+
 def manage(action: str, apply: bool) -> dict:
     if sys.platform != "darwin" or os.getuid() == 0:
         raise ValueError("Run as the signed-in Mac user.")
     app = Path.home() / "Applications/Minibox.app"
-    contents = app / "Contents"
     files = bundle_files()
-    paths = [*files, "Resources/Mochi.icns"]
-    if app.is_symlink() or (
-        app.exists()
-        and (
-            not app.is_dir()
-            or any(p.is_symlink() for p in app.rglob("*"))
-            or {p.relative_to(contents).as_posix() for p in contents.rglob("*")}
-            != {*paths, "MacOS", "Resources"}
-            or any(p != contents for p in app.iterdir())
-            or any(not (contents / name).is_file() for name in paths)
-            or (contents / "Info.plist").read_bytes() != files["Info.plist"]
-            or (contents / "MacOS/Minibox").read_bytes() != files["MacOS/Minibox"]
-        )
-    ):
-        raise ValueError("Existing Minibox.app differs. Review it in Finder before continuing.")
-    status = "installed" if app.exists() else "absent"
-    if action == "install" and not app.exists():
-        status = "would install"
+    present = installed(app, files)
+    status = "installed" if present else "absent"
+    if action == "install" and not present:
         if apply:
-            app.parent.mkdir(parents=True, exist_ok=True)
-            with TemporaryDirectory(dir=app.parent) as tmp:
-                stage = Path(tmp) / app.name
-                for name, data in files.items():
-                    path = stage / "Contents" / name
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(data)
-                (stage / "Contents/MacOS/Minibox").chmod(0o755)
-                resources = stage / "Contents/Resources"
-                resources.mkdir()
-                try:
-                    build_icon(Path(tmp), resources / "Mochi.icns")
-                except subprocess.CalledProcessError:
-                    raise RuntimeError("Could not build the Mochi app icon.") from None
-                stage.rename(app)
-            status = "installed"
-    elif action == "remove" and app.exists():
-        status = "would remove"
+            install(app, files)
+        status = "installed" if apply else "would install"
+    elif action == "remove" and present:
         if apply:
-            for name in paths:
-                (contents / name).unlink()
-            for folder in (contents / "Resources", contents / "MacOS", contents, app):
-                folder.rmdir()
-            status = "removed"
+            remove(app, files)
+        status = "removed" if apply else "would remove"
     return {"status": status, "path": str(app)}
 
 
-def session_path(destination: Destination) -> Path:
-    key = repr((destination.name, destination.alias)).encode()
-    return runtime.ROOT / ("ui-" + hashlib.sha256(key).hexdigest() + ".json")
-
-
-def reuse(destination: Destination) -> bool:
-    paths = [session_path(destination)]
-    if not destination.name:
-        paths.insert(0, hosting.settings())
-    for path in paths:
-        try:
-            config = hosting.load(path)
-        except FileNotFoundError:
-            continue
-        if hosting.ready(config):
-            url = f"http://127.0.0.1:{config['port']}/{config['token']}/"
-            if not webbrowser.open(url):
-                raise RuntimeError("Browser unavailable. Try minibox ui --no-open.")
-            return True
-    return False
-
-
-@contextmanager
-def session(destination: Destination, *, background: bool):
-    path = session_path(destination)
-    token = secrets.token_urlsafe(24)
-    instance = secrets.token_hex(16)
-    with runtime.lock():
-        reused = reuse(destination)
-        if not reused:
-            # Remove only a validated, inactive session left by an interrupted process.
-            path.unlink(missing_ok=True)
-            http = ui.create_server(
-                destination=destination, token=token, instance=instance, background=background
-            )
-            try:
-                config = hosting.Settings(
-                    python=sys.executable,
-                    port=http.server_port,
-                    token=token,
-                    instance=instance,
-                    https=None,
-                    external=None,
-                )
-                with os.fdopen(
-                    os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w"
-                ) as stream:
-                    stream.write(config.model_dump_json())
-            except Exception:
-                http.server_close()
-                raise
-    if reused:
-        yield None
-        return
-    with http:
-        try:
-            yield http
-        finally:
-            with runtime.lock():
-                if path.exists() and hosting.load(path)["instance"] == instance:
-                    path.unlink()
-
-
 def launch():
-    with session(Destination(remote.default_server()), background=True) as http:
-        if http is None:
-            return
-        if not webbrowser.open(http.url):
-            raise RuntimeError("Browser unavailable.")
-        http.timeout = 5
-        while time.monotonic() - http.last_visit < IDLE:
-            http.handle_request()
+    from . import dashboard_sessions, remote
+
+    dashboard_sessions.launch(Destination(remote.default_server()))
 
 
 if __name__ == "__main__":

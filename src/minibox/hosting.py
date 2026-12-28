@@ -75,6 +75,12 @@ def load(path: Path | None = None) -> dict:
         raise ValueError("Invalid dashboard settings.") from None
 
 
+def save_new(path: Path, config: dict):
+    """Create private settings without overwriting an existing file or following a link."""
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as stream:
+        json.dump(config, stream)
+
+
 def manage(action: str, apply: bool, https: int | None) -> dict:
     if sys.platform != "darwin" or os.getuid() == 0:
         raise ValueError("Run as the signed-in Mac user.")
@@ -151,8 +157,7 @@ def _manage(action: str, apply: bool, https: int | None) -> dict:
             "token": secrets.token_urlsafe(24),
             "instance": secrets.token_hex(16),
         }
-        with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as stream:
-            json.dump(config, stream)
+        save_new(path, config)
     if not file.exists():
         file.parent.mkdir(parents=True, exist_ok=True)
         with file.open("xb") as stream:

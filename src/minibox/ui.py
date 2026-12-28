@@ -6,7 +6,6 @@ import re
 import secrets
 import threading
 import time
-import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 
@@ -233,33 +232,3 @@ def create_server(
     http.last_visit = time.monotonic()
     http.url = origin + prefix
     return http
-
-
-def serve(open_browser: bool, *, logs: bool = False, destination: Destination):
-    from . import launcher
-
-    session = (
-        launcher.session(destination, background=False)
-        if open_browser and not logs
-        else create_server(logs=logs, destination=destination)
-    )
-    with session as http:
-        if http is None:
-            print("Opened the running Minibox dashboard.")
-            return
-        host = f"SSH · {destination.name}" if destination.name else "this Mac"
-        # A browser launch by an agent must not put the bearer URL in its transcript.
-        print(f"Minibox dashboard · {host} · Ctrl+C to stop", flush=True)
-        if not open_browser or not activity.agent_requested():
-            print(http.url, flush=True)
-
-        def launch():
-            if not webbrowser.open(http.url):
-                print("Browser unavailable. Use ui --json for a read-only snapshot.", flush=True)
-
-        try:
-            if open_browser:
-                threading.Thread(target=launch, daemon=True).start()
-            http.serve_forever()
-        except KeyboardInterrupt:
-            pass

@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import pytest
 from typer.testing import CliRunner
 
-from minibox import health, ui
+from minibox import dashboard_sessions, health, ui
 from minibox.cli import app
 
 
@@ -83,7 +83,7 @@ def test_json_uses_one_observation_and_hides_raw_errors(monkeypatch, tmp_path):
         "audit",
         lambda: {"firewall": "enabled", "remote_login": "disabled", "permission_warnings": 0},
     )
-    monkeypatch.setattr(ui, "serve", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(dashboard_sessions, "serve", Mock(side_effect=AssertionError))
     result = CliRunner().invoke(app, ["ui", "--json"])
     assert result.exit_code == 0 and "internal detail" not in result.stdout
     report = json.loads(result.stdout)
@@ -99,7 +99,7 @@ def test_json_uses_one_observation_and_hides_raw_errors(monkeypatch, tmp_path):
 @pytest.mark.parametrize("options,launch", [([], True), (["--no-open"], False)])
 def test_launch(monkeypatch, options, launch):
     serve = Mock(return_value=None)
-    monkeypatch.setattr(ui, "serve", serve)
+    monkeypatch.setattr(dashboard_sessions, "serve", serve)
     assert CliRunner().invoke(app, ["ui", *options]).exit_code == 0
     serve.assert_called_once_with(launch, logs=False, destination=ANY)
 
@@ -160,7 +160,7 @@ def test_logs_scoped_and_redacted(request_ui, monkeypatch):
 
 def test_logs_flag(monkeypatch):
     serve = Mock(return_value=None)
-    monkeypatch.setattr(ui, "serve", serve)
+    monkeypatch.setattr(dashboard_sessions, "serve", serve)
     assert CliRunner().invoke(app, ["ui", "--logs", "--no-open"]).exit_code == 0
     serve.assert_called_once_with(False, logs=True, destination=ANY)
 
@@ -180,8 +180,8 @@ def test_dashboard_link_in_terminal_only(monkeypatch, capsys, agent, open_browse
     with ui.create_server() as http:
         monkeypatch.setattr(ui, "create_server", lambda **kwargs: http)
         monkeypatch.setattr(http, "serve_forever", lambda: None)
-        monkeypatch.setattr(ui.webbrowser, "open", launch)
-        ui.serve(open_browser, destination=ui.Destination(None))
+        monkeypatch.setattr(dashboard_sessions.webbrowser, "open", launch)
+        dashboard_sessions.serve(open_browser, destination=ui.Destination(None))
         if open_browser:
             assert opened.wait(1)
         else:
