@@ -358,12 +358,19 @@ def logs(
         emit(row, json_output, "\n".join(row["lines"]) or "No logs yet.")
 
 
-def stop(ctx: typer.Context, name: str, dry_run: DryRun = False, json_output: Json = False):
-    """Remove local containers and Serve route. Cloudflare DNS and credentials stay."""
-    with errors(json_output), runtime.lock():
-        require_local(ctx)
-        docker.capacity()
-        row = runtime.stop(name, dry_run=dry_run)
+def stop(
+    name: str,
+    target: Target = None,
+    dry_run: DryRun = False,
+    json_output: Json = False,
+    expected_projects: Annotated[
+        str | None, typer.Option("--expected-projects", hidden=True)
+    ] = None,
+    expected_engine: Annotated[str | None, typer.Option("--expected-engine", hidden=True)] = None,
+):
+    """Remove a Minibox deployment on the selected Mac. Preview with --dry-run."""
+    with errors(json_output):
+        row = Destination(target).stop(name, dry_run, expected_projects, expected_engine)
         message = f"Stopped {name}."
         if dry_run:
             message = f"Would stop {name} and remove projects: {', '.join(row['projects'])}."
@@ -371,6 +378,8 @@ def stop(ctx: typer.Context, name: str, dry_run: DryRun = False, json_output: Js
                 message += f" Would remove the Serve route on port {row['serve_port']}."
         if row["domain"]:
             message += f" Cloudflare still has the tunnel and DNS record for {row['domain']}."
+        if target:
+            message = f"Server {target} · {message}"
         emit(row, json_output, message)
 
 
@@ -443,4 +452,4 @@ def register(app: typer.Typer) -> None:
         epilog="For a remote loopback app use minibox tunnel NAME --server ALIAS --open.",
     )(open_app)
     app.command(rich_help_panel=APPS, short_help="Read recent app logs")(logs)
-    app.command(rich_help_panel=APPS, short_help="Remove an app from this Mac")(stop)
+    app.command(rich_help_panel=APPS, short_help="Remove an app on the selected Mac")(stop)

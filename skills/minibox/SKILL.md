@@ -231,6 +231,8 @@ reset Tailscale Serve or bypass Access to resolve a conflict.
 - For failures, inspect `minibox check --json`, `minibox logs NAME` and
   `minibox logs NAME --gateway`. Redact sensitive details. Check the app listener,
   image and resource limits before changing routes.
-- To retire a requested app, preview `minibox stop NAME --dry-run --json` on the
-  host. Then stop without `--dry-run` and verify with `minibox list --json`. Cloudflare DNS and tunnel resources
+- To retire a requested app, preview `minibox stop NAME --dry-run --json`
+  with the intended target. Check the server and projects. Keep the same target
+  when stopping without `--dry-run` and verifying with `minibox list --json`.
+  Cloudflare DNS and tunnel resources
   remain. Treat their deletion as a separate action.

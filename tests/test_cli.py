@@ -933,7 +933,7 @@ def test_default_remote_deployment_and_local_guards(ssh):
     docker.run.return_value = f"{row['project']} app running\n{row['project']} gateway running"
     assert cli("logs", "hello")["lines"] == []
     assert cli("tunnel", "hello", "--dry-run")["server"] == "home"
-    for args in [("stop", "hello"), ("open", "hello"), ("watch",), ("server", "compose", "hello")]:
+    for args in [("open", "hello"), ("watch",), ("server", "compose", "hello")]:
         assert "--local" in cli(*args, "--dry-run", fail=True)["error"]
     assert cli("--local", "stop", "hello", "--dry-run")["name"] == "hello"
 
@@ -1009,3 +1009,76 @@ def test_local_agent_walkthrough_with_saved_server(ssh, monkeypatch):
     ssh.assert_not_called()
     cloudflare.prepare.assert_not_called()
     tailscale.enable.assert_not_called()
+
+
+@pytest.mark.parametrize("project", ["hd-other-12345678", None])
+def test_stop_rejects_unrelated_or_duplicate_pending_project(project):
+    cli("init", "hello")
+    row = cli("deploy")
+    pending = runtime.directory("hello") / "pending.json"
+    runtime.write(pending, dict(row, project=project or row["project"]))
+    docker.compose.reset_mock()
+    for flags in [("--dry-run",), ()]:
+        assert "project ID" in cli("stop", "hello", *flags, fail=True)["error"]
+    docker.compose.assert_not_called()
+    tailscale.disable.assert_not_called()
+    assert pending.exists() and runtime.state("hello")["project"] == row["project"]
+
+
+def test_stop_paired_mini(ssh):
+    cli("server", "use", "home")
+    cli("init", "hello")
+    row = cli("deploy")
+    ssh.reset_mock()
+    docker.compose.reset_mock()
+    plan = cli("stop", "hello", "--dry-run")
+    assert plan["server"] == "home" and plan["projects"] == [row["project"]]
+    ssh.assert_called_once()
+    docker.compose.assert_not_called()
+    ssh.reset_mock()
+    assert "server" not in cli("--local", "stop", "hello", "--dry-run")
+    ssh.assert_not_called()
+    result = cli("stop", "hello")
+    assert result["server"] == "home" and result["status"] == "stopped"
+    assert ssh.call_count == 2 and "--dry-run" in ssh.call_args_list[0].args[0][-1]
+    assert runtime.states() == []
+
+
+@pytest.mark.parametrize("change", ["project", "foreign", "engine", "alias", "legacy", "ssh"])
+def test_remote_stop_refuses_changes(ssh, change):
+    cli("init", "hello")
+    cli("deploy")
+    docker.compose.reset_mock()
+    dispatch = ssh.side_effect
+
+    def changed(args, **kwargs):
+        response = dispatch(args, **kwargs)
+        if "--dry-run" in args[-1]:
+            plan = json.loads(response.stdout)
+            if change == "project":
+                plan["projects"] = [
+                    "hd-hello-ffffffff"
+                    if plan["projects"] != ["hd-hello-ffffffff"]
+                    else "hd-hello-00000000"
+                ]
+            elif change == "foreign":
+                plan["projects"] = ["hd-other-12345678"]
+            elif change == "engine":
+                plan["engine"] = "other"
+            elif change == "alias":
+                runtime.write(runtime.ROOT / "servers/home/target.json", {"alias": "other"})
+            elif change == "legacy":
+                del plan["engine"]
+            else:
+                response.returncode = 255
+            response.stdout = json.dumps(plan).encode()
+        return response
+
+    ssh.side_effect = changed
+    ssh.reset_mock()
+    assert "error" in cli("stop", "hello", "--server", "home", fail=True)
+    if change == "foreign":
+        ssh.assert_called_once()
+    assert runtime.state("hello")["name"] == "hello"
+    docker.compose.assert_not_called()
+    tailscale.disable.assert_not_called()

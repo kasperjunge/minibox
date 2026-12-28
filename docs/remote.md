@@ -35,8 +35,12 @@ minibox connect
 With a single saved alias, `minibox server pair` is enough. Pairing never
 changes an existing destination to another Mac. Use `minibox --local status`
 to check the laptop or `minibox server use --local` to clear the default.
+Preview removal with `minibox stop NAME --dry-run --json`. Run `minibox stop NAME`
+to remove the deployment on the paired mini. Use `minibox --local stop NAME`
+for this computer. Update both CLIs for remote stops. Compose owns linked apps.
+
 SSH sessions ignore the saved default. Run host-only commands such as
-`stop` and `server compose` after connecting. Type `exit` to return.
+`server compose` after connecting. Type `exit` to return.
 
 The shell uses the same trusted host and key as deployments with agent,
 X11 and port forwarding disabled. Use `minibox connect --dry-run`

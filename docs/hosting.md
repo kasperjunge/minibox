@@ -111,7 +111,7 @@ DNS fails, wait for cached answers to expire and retry.
   does not verify external DNS or the login policy.
 - A replacement must pass an HTTP check before the old app stops. A later
   gateway failure can leave the app offline. Fix it and deploy again.
-- `minibox stop NAME` removes local services, snapshots and managed Serve routes.
+- `minibox stop NAME` removes services, snapshots and managed Serve routes on the selected Mac.
   To retire a hostname, also delete its DNS record and tunnel in Cloudflare,
   then remove its credential folder under `~/.minibox/tunnels/`.
   Keep `~/.minibox/` private and preserve it while deployments exist.

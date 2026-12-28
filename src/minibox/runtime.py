@@ -65,8 +65,14 @@ def states() -> list[dict]:
     return native if lima.active.get() else native + linked.rows(ROOT)
 
 
+def valid_project(name: str, project: object) -> bool:
+    return isinstance(project, str) and bool(
+        re.fullmatch(rf"hd-{re.escape(name)}-[a-f0-9]{{8}}", project)
+    )
+
+
 def project_dir(row: dict) -> Path:
-    if not re.fullmatch(r"hd-[a-z0-9-]+-[a-f0-9]{8}", row["project"]):
+    if not valid_project(row["name"], row.get("project")):
         raise ValueError("Invalid project ID.")
     return directory(row["name"]) / row["project"]
 
@@ -97,7 +103,7 @@ def discard_pending(name: str) -> bool:
     return True
 
 
-def stop(name: str, *, dry_run: bool = False) -> dict:
+def stop(name: str, *, dry_run: bool = False, expected_projects: str | None = None) -> dict:
     if (
         not lima.active.get()
         and re.fullmatch(NAME, name)
@@ -115,12 +121,18 @@ def stop(name: str, *, dry_run: bool = False) -> dict:
             raise ValueError("Deployment name does not match the saved state.")
         project_dir(row)
         check_engine(row)
+    projects = [row["project"] for row in rows]
+    if len(set(projects)) != len(projects):
+        raise ValueError("Pending and active deployments have the same project ID.")
+    if expected_projects is not None and expected_projects != ",".join(projects):
+        raise RuntimeError("Deployment changed. Preview the stop again.")
     result = {"name": name, "domain": active["domain"] if active else None}
     if dry_run:
         return {
             **result,
             "status": "planned",
-            "projects": [row["project"] for row in rows],
+            "projects": projects,
+            "engine": rows[0]["engine"],
             "serve_port": active["https_port"] if active else None,
         }
     if staged:

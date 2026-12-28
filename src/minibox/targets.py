@@ -207,6 +207,55 @@ class Destination:
         report = remote.call(self.alias, "setup", *flags, payload=payload)
         return dict(report, server=self.name)
 
+    def stop(
+        self, name: str, dry_run: bool, expected_projects: str | None, expected_engine: str | None
+    ) -> dict:
+        if not re.fullmatch(NAME, name):
+            raise ValueError("Invalid app name.")
+        if self.alias is None:
+            with runtime.lock():
+                docker.capacity()
+                if expected_engine is not None and expected_engine != docker.engine_id():
+                    raise RuntimeError("Docker engine changed. Preview the stop again.")
+                return runtime.stop(name, dry_run=dry_run, expected_projects=expected_projects)
+        if expected_projects is not None or expected_engine is not None:
+            raise ValueError("Cannot forward an incoming stop.")
+        plan = remote.call(self.alias, "stop", "--dry-run", "--", name)
+        projects = plan.get("projects")
+        if (
+            plan.get("name") != name
+            or plan.get("status") != "planned"
+            or not isinstance(projects, list)
+            or not 1 <= len(projects) <= 2
+            or not all(runtime.valid_project(name, p) for p in projects)
+            or len(set(projects)) != len(projects)
+            or "domain" not in plan
+            or "serve_port" not in plan
+        ):
+            raise RuntimeError("The server did not return a matching stop plan.")
+        if dry_run:
+            return dict(plan, server=self.name)
+        engine = plan.get("engine")
+        if not isinstance(engine, str) or not engine:
+            raise RuntimeError("Update Minibox on the server before stopping a remote app.")
+        if remote.ssh_alias(self.name) != self.alias:
+            raise RuntimeError("SSH destination changed. Preview the stop again.")
+        result = remote.call(
+            self.alias,
+            "stop",
+            f"--expected-projects={','.join(projects)}",
+            f"--expected-engine={engine}",
+            "--",
+            name,
+        )
+        if (
+            result.get("status") != "stopped"
+            or result.get("name") != name
+            or "domain" not in result
+        ):
+            raise RuntimeError("Stop unconfirmed. Check minibox status before retrying.")
+        return dict(result, server=self.name)
+
     def deploy(
         self,
         manifest: Path,
