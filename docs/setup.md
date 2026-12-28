@@ -102,6 +102,10 @@ on IPv4 loopback. Choose a safe GET path returning 2xx without credentials.
 The registration keeps the host health endpoint for probes. Compose retains
 control. `external` in legacy JSON identifies a link. Use `managed_by`,
 `exposure` and `routes` in status for observed access.
+If a separate proxy in the same project serves the app, add
+`--route-service proxy` to both commands, using the proxy's service name.
+This also works on an existing link. Minibox checks the proxy's loopback
+binding for routes and keeps probing the original service for health.
 Use Compose to update or stop the service.
 `minibox --local server compose notes --remove --apply` only forgets the link.
 

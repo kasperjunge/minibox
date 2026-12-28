@@ -21,6 +21,7 @@ class AppState:
     url: str | None = None
     container_status: str = "unknown"
     local_port: int | None = None
+    route_port: int | None = None
 
     @property
     def running(self) -> bool:

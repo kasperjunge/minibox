@@ -18,6 +18,7 @@ class Link(BaseModel):
     name: str = Field(pattern=NAME)
     project: str = Field(pattern=LABEL)
     service: str = Field(pattern=LABEL)
+    route_service: str | None = Field(default=None, pattern=LABEL)
     engine: str = Field(min_length=1)
     port: Port
     health_path: str = Field(pattern=r"^/[a-zA-Z0-9._/-]*$", max_length=160)
@@ -29,6 +30,7 @@ class Link(BaseModel):
             "project": f"compose:{self.project}:{self.service}",
             "compose_project": self.project,
             "compose_service": self.service,
+            "route_service": self.route_service,
             "engine": self.engine,
             "budget_mb": self.budget_mb,
             "access": "external",
@@ -112,7 +114,13 @@ def probe(row: dict):
 
 
 def register(
-    name: str, project: str, service: str, health_path: str, remove: bool, apply: bool
+    name: str,
+    project: str,
+    service: str,
+    health_path: str,
+    remove: bool,
+    apply: bool,
+    route_service: str | None = None,
 ) -> dict:
     from . import runtime
 
@@ -134,19 +142,32 @@ def register(
         name=name,
         project=project,
         service=service,
+        route_service=route_service,
         engine=engine,
         port=live["port"],
         health_path=health_path,
         budget_mb=live["budget_mb"],
     )
+    if route_service:
+        if route_service == service:
+            raise ValueError("Choose a separate proxy service.")
+        inspect_service(project, route_service, engine)
+    changed = not path.exists()
     for other in rows(runtime.ROOT):
-        if other["name"] == name and other != link.row():
+        if other["name"] == name:
+            if other == link.row():
+                continue
+            if route_service and other == dict(link.row(), route_service=None):
+                changed = True
+                continue
             raise ValueError("Registration differs. Review before unlinking the existing service.")
-        if other["name"] != name and other["project"] == link.row()["project"]:
-            raise ValueError("Compose service already registered.")
+        if other["compose_project"] == project:
+            claimed = {other["compose_service"], other["route_service"]} - {None}
+            if claimed.intersection((service, route_service)):
+                raise ValueError("Compose service already registered.")
     probe(link.row())
-    if apply and not path.exists():
+    if apply and changed:
         path.parent.mkdir(mode=0o700, exist_ok=True)
-        runtime.write(path, link.model_dump())
+        runtime.write(path, link.model_dump(exclude_none=True))
         activity.record(runtime.ROOT, "linked", name)
     return {**link.row(), "status": "linked" if apply else "planned", "http": "passed"}

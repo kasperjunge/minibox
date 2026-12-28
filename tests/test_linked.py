@@ -101,3 +101,54 @@ def test_refuse_unsafe_link(service):
     folder.mkdir(parents=True)
     runtime.write(folder / "state.json", {"name": "demo"})
     assert "native" in cli(*LINK, "--apply", fail=True)["error"]
+
+
+def test_separate_compose_proxy(service, monkeypatch):
+    from minibox import routes
+
+    proxy = (*LINK, "--route-service", "proxy")
+    cli(*LINK, "--apply")
+    inspect = linked.inspect_service
+
+    def observe(project, name, engine):
+        if name == "proxy":
+            assert project == "demo" and engine == "test"
+            if not service.get("proxy"):
+                raise RuntimeError("Proxy unavailable")
+            return {"port": service["proxy"]}
+        return inspect(project, name, engine)
+
+    monkeypatch.setattr(linked, "inspect_service", observe)
+    route = routes.Route("tailscale", "https://mini.example.org", "private", 8090)
+    monkeypatch.setattr(routes, "discover", lambda: ([route], []))
+    assert "error" in cli(*proxy, "--apply", fail=True)
+    service["proxy"] = 8090
+    cli(*proxy, "--dry-run")
+    assert cli("status")["apps"][0]["routes"] == []
+    cli(*proxy, "--apply")
+    row = cli("inspect", "demo")
+    assert row["exposure"] == "private" and row["routes"][0]["url"] == route.url
+    assert row["health_url"] == "http://127.0.0.1:8080/health"
+    service["proxy"] = None
+    row = cli("inspect", "demo")
+    assert not row["routes"] and row["health"] == "healthy"
+
+
+def test_proxy_cannot_claim_another_link(service, monkeypatch):
+    from minibox import routes
+
+    monkeypatch.setattr(routes, "discover", lambda: ([], []))
+    cli(*LINK, "--apply")
+    monkeypatch.setattr(linked, "inspect_service", lambda *args: {"port": 8090, "budget_mb": 0})
+    result = cli(
+        "server",
+        "compose",
+        "other",
+        "--project",
+        "demo",
+        "--route-service",
+        "demo",
+        "--apply",
+        fail=True,
+    )
+    assert "already registered" in result["error"]

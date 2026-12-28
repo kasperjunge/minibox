@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from uuid import UUID
 
-from . import docker, health, inventory, lima, runtime
+from . import docker, health, inventory, lima, linked, runtime
 from .health import PMSET, POWER
 
 
@@ -85,6 +85,15 @@ def observe_docker(*, stats: bool = False, probe: bool = False) -> health.Docker
     apps = []
     for row in rows:
         status = "unknown" if error is not None else runtime.health(row) if probe else row["status"]
+        route_port = None
+        if not error and row.get("route_service") and row["status"] == "running":
+            try:
+                route_port = linked.inspect_service(
+                    row["compose_project"], row["route_service"], row["engine"]
+                )["port"]
+            except (OSError, RuntimeError, ValueError):
+                # Proxy availability is independent of the app's health probe.
+                pass
         apps.append(
             health.AppState(
                 name=row["name"],
@@ -95,6 +104,7 @@ def observe_docker(*, stats: bool = False, probe: bool = False) -> health.Docker
                 project=row.get("project"),
                 url=row.get("url"),
                 local_port=row.get("local_port"),
+                route_port=route_port,
                 container_status=row.get("status", "unknown") if error is None else "unknown",
             )
         )

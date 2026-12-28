@@ -123,13 +123,14 @@ def collect(folders: tuple[Path, ...]) -> tuple[list[Route], list[str]]:
 
 def resolve(apps: tuple[AppState, ...], routes: list[Route]) -> list[dict]:
     """Match only unambiguous active loopback bindings. Retain all other evidence."""
-    counts = Counter(app.local_port for app in apps if app.local_port)
+    bindings = [(port, app) for app in apps for port in (app.local_port, app.route_port) if port]
+    counts = Counter(port for port, _ in bindings)
     destinations = Counter(route.url for route in routes)
     destinations.update(app.url for app in apps if app.access in ("public", "protected"))
     owners = {
-        app.local_port: app.name
-        for app in apps
-        if app.local_port and counts[app.local_port] == 1 and app.container_status == "running"
+        port: app.name
+        for port, app in bindings
+        if counts[port] == 1 and app.container_status == "running"
     }
     entries = []
     for route in routes:

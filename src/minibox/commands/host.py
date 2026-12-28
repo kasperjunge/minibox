@@ -550,6 +550,9 @@ def server_compose(
     name: str,
     project: str | None = None,
     service: str | None = None,
+    route_service: Annotated[
+        str | None, typer.Option(help="Proxy service in the same Compose project.")
+    ] = None,
     health_path: Annotated[
         str, typer.Option(help="Read-only loopback GET path returning HTTP 2xx.")
     ] = "/",
@@ -566,11 +569,16 @@ def server_compose(
     with errors(json_output):
         require_local(ctx)
         validate_mode(dry_run, apply)
-        if remove and (project is not None or service is not None or health_path != "/"):
+        if remove and (
+            project is not None
+            or service is not None
+            or route_service is not None
+            or health_path != "/"
+        ):
             raise ValueError("Remove by registration name alone.")
         with runtime.lock() if apply else nullcontext():
             report = linked.register(
-                name, project or name, service or name, health_path, remove, apply
+                name, project or name, service or name, health_path, remove, apply, route_service
             )
         text = f"{name} · {report['status']} · Compose retains lifecycle and storage"
         if not remove:
